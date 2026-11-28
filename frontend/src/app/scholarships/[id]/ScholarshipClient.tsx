@@ -39,6 +39,7 @@ import {
   User as UserIcon,
   SlidersHorizontal,
   Calculator,
+  MessageSquare,
 } from "lucide-react";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -74,6 +75,7 @@ import ContactInformationCard from "@/components/ContactInformationCard";
 import FundingBreakdownCard from "@/components/FundingBreakdownCard";
 import AcceptanceOddsMeter from "@/components/AcceptanceOddsMeter";
 import RealCostCalculatorTab from "@/components/RealCostCalculatorTab";
+import PastApplicantStoriesTab from "@/components/PastApplicantStoriesTab";
 
 const ANN_STOP = new Set([
   "the", "a", "an", "at", "for", "of", "and", "in", "on", "to",
@@ -248,7 +250,7 @@ function parseApplicationInstructions(text: string): ParsedStep[] {
   return steps;
 }
 
-type DetailTab = "overview" | "calculator" | "eligibility" | "documents" | "roadmap" | "contact";
+type DetailTab = "overview" | "stories" | "calculator" | "eligibility" | "documents" | "roadmap" | "contact";
 
 export default function ScholarshipClient() {
   const params = useParams();
@@ -586,6 +588,37 @@ export default function ScholarshipClient() {
                       <span>🇲🇦</span>
                       <span>Éligible Candidats Marocains</span>
                     </span>
+
+                    {/* Bright Trust Badges (Zero Application Fee & Direct Official Link) */}
+                    {(scholarship.is_zero_fee || Number(scholarship.application_fee) === 0) && (
+                      <span className="px-3 py-1 rounded-full text-xs font-black bg-gradient-to-r from-emerald-500/25 to-teal-500/25 text-emerald-300 border border-emerald-400/60 shadow-lg shadow-emerald-500/20 flex items-center gap-1.5 animate-pulse">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>0 DH Frais de Dossier (Zero Application Fee)</span>
+                      </span>
+                    )}
+
+                    {scholarship.is_direct_official_link !== false && (
+                      <span className="px-3 py-1 rounded-full text-xs font-black bg-gradient-to-r from-cyan/25 to-blue-500/25 text-cyan border border-cyan/60 shadow-lg shadow-cyan/20 flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-cyan" />
+                        <span>Portail Officiel Direct (No Agents / Sans Intermédiaire)</span>
+                      </span>
+                    )}
+
+                    {scholarship.competition_level && (
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                        scholarship.competition_level === 'HIGH'
+                          ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+                          : scholarship.competition_level === 'LOW'
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                      }`}>
+                        {scholarship.competition_level === 'HIGH'
+                          ? '🔥 Forte Concurrence'
+                          : scholarship.competition_level === 'LOW'
+                          ? '🟢 Concurrence Accessible'
+                          : '⚡ Concurrence Modérée'}
+                      </span>
+                    )}
                   </div>
 
                   {/* Scholarship Title */}
@@ -752,6 +785,7 @@ export default function ScholarshipClient() {
           <div className="flex items-center gap-2 border-b border-white/10 pb-3 mb-6 overflow-x-auto scrollbar-none">
             {[
               { id: "overview", label: "🌟 Aperçu & Financement", icon: DollarSign },
+              { id: "stories", label: "💬 Past Applicant Stories", icon: MessageSquare },
               { id: "calculator", label: "💰 Real Cost Calculator", icon: Calculator },
               { id: "eligibility", label: "🎯 Critères d'Éligibilité", icon: CheckCircle2 },
               { id: "documents", label: `📋 Pièces & Dossier (${docs.length})`, icon: FileText },
@@ -850,6 +884,19 @@ export default function ScholarshipClient() {
                 type={scholarship.type}
                 stipendAmount={scholarship.stipend_amount}
               />
+            </motion.div>
+          )}
+
+          {/* ─────────────────────────────────────────────────────────────
+              TAB: PAST APPLICANT STORIES (Verified Experiences & Benchmarks)
+          ───────────────────────────────────────────────────────────── */}
+          {activeTab === "stories" && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+            >
+              <PastApplicantStoriesTab scholarship={scholarship} />
             </motion.div>
           )}
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { MapPin, Clock, GraduationCap, BookOpen, Scale, ArrowUpRight } from "lucide-react";
+import { MapPin, Clock, GraduationCap, BookOpen, Scale, ArrowUpRight, Sparkles, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -142,6 +142,22 @@ export default function ScholarshipCard({
         <h3 className="text-base font-bold text-text-primary group-hover:text-cyan transition-colors leading-snug line-clamp-2 mb-2 tracking-tight">
           {scholarship.title}
         </h3>
+
+        {/* Bright Trust Badges (Zero Fee & Direct Official Link) */}
+        <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+          {(scholarship.is_zero_fee || Number(scholarship.application_fee) === 0) && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 shadow-sm shadow-emerald-500/10">
+              <Sparkles className="w-3 h-3 text-emerald-400" />
+              <span>0 DH Frais (Zero Fee)</span>
+            </span>
+          )}
+          {scholarship.is_direct_official_link !== false && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan/15 text-cyan border border-cyan/35 shadow-sm shadow-cyan/10">
+              <ShieldCheck className="w-3 h-3 text-cyan" />
+              <span>Lien Officiel Direct (Sans Agent)</span>
+            </span>
+          )}
+        </div>
 
         {/* Financial Honesty Badge */}
         <div className="mb-2.5">

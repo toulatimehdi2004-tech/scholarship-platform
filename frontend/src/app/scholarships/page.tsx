@@ -1557,6 +1557,31 @@ export default function ScholarshipsPage() {
                             {sch.title}
                           </h3>
 
+                          {/* Bright Trust Badges (Zero Application Fee & Direct Official Link) */}
+                          <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+                            {(sch.is_zero_fee || Number(sch.application_fee) === 0) && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 shadow-sm shadow-emerald-500/10">
+                                <Sparkles className="w-3 h-3 text-emerald-400" />
+                                <span>0 DH Frais de Dossier (Zero Fee)</span>
+                              </span>
+                            )}
+                            {sch.is_direct_official_link !== false && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-cyan/15 text-cyan border border-cyan/35 shadow-sm shadow-cyan/10">
+                                <ShieldCheck className="w-3 h-3 text-cyan" />
+                                <span>Lien Officiel Direct (Sans Agent)</span>
+                              </span>
+                            )}
+                            {sch.competition_level && (
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                sch.competition_level === 'HIGH' ? 'bg-rose-500/15 text-rose-300 border-rose-500/25' :
+                                sch.competition_level === 'LOW' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25' :
+                                'bg-amber-500/15 text-amber-300 border-amber-500/25'
+                              }`}>
+                                <span>{sch.competition_level === 'HIGH' ? '🔥 Forte Concurrence' : sch.competition_level === 'LOW' ? '🟢 Accessible' : '⚡ Modérée'}</span>
+                              </span>
+                            )}
+                          </div>
+
                           {/* Subtitle / Program scope */}
                           <p className="text-xs text-slate-400 font-medium mb-4 flex items-center gap-2">
                             <span className="px-2 py-0.5 rounded-md bg-white/5 text-slate-300 font-bold uppercase text-[10px]">
