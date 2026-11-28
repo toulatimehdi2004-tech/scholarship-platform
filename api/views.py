@@ -78,7 +78,7 @@ def send_resilient_email(subject, plain_message, recipient_list, html_message=No
 
 from students.models import Student, StudentProfile, EmailVerification, SuccessStory, ExperienceReview
 from scholarships.models import University, Scholarship, CityLivingCost, ApplicantExperience
-from scholarships.services import GpaConversionService, EligibilityService, CostCalculatorService
+from scholarships.services import GpaConversionService, EligibilityService, CostCalculatorService, ExperienceService
 from documents.models import Document, StudentDocument, DocumentExpiryAlert
 from documents.timezone_utils import DeadlineTimezoneUtil
 from documents.services import DocumentExpiryCheckService
@@ -597,16 +597,86 @@ class ScholarshipViewSet(viewsets.ReadOnlyModelViewSet):
 
         return qs.order_by('-is_featured', '-created_at').distinct()
 
-    @action(detail=True, methods=['get'], url_path='experiences', permission_classes=[AllowAny])
+    @action(detail=True, methods=['get', 'post'], url_path='experiences', permission_classes=[AllowAny])
     def experiences(self, request, pk=None):
         """
-        GET /api/scholarships/{id}/experiences/
-        List approved applicant admission experiences for this scholarship.
+        GET  /api/scholarships/{id}/experiences/
+             Returns computed summary statistics (totalReports, averageAcceptedGpa, acceptanceRate,
+             approvedInterviewQuestions) and list of approved applicant experiences.
+
+        POST /api/scholarships/{id}/experiences/
+             Submits a crowd-sourced applicant experience for this scholarship.
+             Prevents duplicate submissions per (user, scholarship, year).
+             Defaults to PENDING moderation to block fake spam posts.
         """
         scholarship = self.get_object()
-        experiences = scholarship.applicant_experiences.filter(moderation_status='APPROVED').order_by('-created_at')
-        serializer = ApplicantExperienceSerializer(experiences, many=True)
-        return Response(serializer.data)
+
+        if request.method == 'GET':
+            summary = ExperienceService.compute_summary_statistics(scholarship.id)
+            approved_experiences = scholarship.applicant_experiences.filter(
+                moderation_status='APPROVED'
+            ).order_by('-created_at')
+            serializer = ApplicantExperienceSerializer(approved_experiences, many=True)
+
+            return Response({
+                'scholarship_id': scholarship.id,
+                'scholarship_title': scholarship.title,
+                'totalReports': summary['totalReports'],
+                'averageAcceptedGpa': summary['averageAcceptedGpa'],
+                'acceptanceRate': summary['acceptanceRate'],
+                'approvedInterviewQuestions': summary['approvedInterviewQuestions'],
+                'acceptedCount': summary['acceptedCount'],
+                'waitlistedCount': summary['waitlistedCount'],
+                'rejectedCount': summary['rejectedCount'],
+                'outcomeBreakdown': summary.get('outcomeBreakdown', {}),
+                'summary': summary,
+                'experiences': serializer.data,
+                'results': serializer.data,
+            })
+
+        # POST: Submit new experience for this scholarship
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        user = request.user if request.user.is_authenticated else None
+        app_year = int(data.get('application_year') or timezone.now().year)
+
+        # Enforce duplicate prevention per (user, scholarship, year)
+        is_valid, err_msg = ExperienceService.validate_duplicate_submission(
+            user=user,
+            scholarship_id=scholarship.id,
+            application_year=app_year
+        )
+        if not is_valid:
+            return Response(
+                {'error': err_msg, 'code': 'DUPLICATE_SUBMISSION'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Standardize GPA score if raw grade was provided
+        gpa_raw = data.get('gpa_display') or data.get('gpa_raw')
+        if gpa_raw and not data.get('gpa_normalized_100'):
+            norm = GpaConversionService.to_scale_100(gpa_raw)
+            if norm is not None:
+                data['gpa_normalized_100'] = norm
+
+        data['scholarship'] = scholarship.id
+        serializer = ApplicantExperienceSerializer(data=data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        # Block spam: Student posts require moderation; staff posts auto-approved
+        mod_status = 'APPROVED' if (user and user.is_staff) else 'PENDING'
+        exp = serializer.save(user=user, moderation_status=mod_status)
+
+        msg = (
+            "Admissions experience published successfully."
+            if mod_status == 'APPROVED'
+            else "Your admission experience has been submitted for moderation. "
+                 "Once approved by the team, it will appear publicly on this scholarship."
+        )
+        return Response({
+            'message': msg,
+            'data': ApplicantExperienceSerializer(exp).data,
+        }, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['get'], url_path='eligibility', permission_classes=[AllowAny])
     def eligibility(self, request, pk=None):
@@ -1661,10 +1731,116 @@ class ApplicantExperienceViewSet(viewsets.ModelViewSet):
 
         return qs.order_by('-created_at')
 
-    def perform_create(self, serializer):
-        user = self.request.user if self.request.user.is_authenticated else None
-        status = 'APPROVED' if (user and user.is_staff) else 'PENDING'
-        serializer.save(user=user, moderation_status=status)
+    def create(self, request, *args, **kwargs):
+        user = request.user if request.user.is_authenticated else None
+        scholarship_id = request.data.get('scholarship')
+        app_year = int(request.data.get('application_year') or timezone.now().year)
+
+        if scholarship_id:
+            is_valid, err_msg = ExperienceService.validate_duplicate_submission(
+                user=user,
+                scholarship_id=scholarship_id,
+                application_year=app_year
+            )
+            if not is_valid:
+                return Response(
+                    {'error': err_msg, 'code': 'DUPLICATE_SUBMISSION'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        gpa_raw = data.get('gpa_display') or data.get('gpa_raw')
+        if gpa_raw and not data.get('gpa_normalized_100'):
+            norm = GpaConversionService.to_scale_100(gpa_raw)
+            if norm is not None:
+                data['gpa_normalized_100'] = norm
+
+        serializer = self.get_serializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        mod_status = 'APPROVED' if (user and user.is_staff) else 'PENDING'
+        exp = serializer.save(user=user, moderation_status=mod_status)
+
+        headers = self.get_success_headers(serializer.data)
+        return Response({
+            'message': 'Experience published successfully.' if mod_status == 'APPROVED' else 'Experience submitted and pending moderation.',
+            'data': ApplicantExperienceSerializer(exp).data,
+        }, status=status.HTTP_201_CREATED, headers=headers)
+
+    @action(detail=True, methods=['put', 'patch'], url_path='moderate', permission_classes=[IsAuthenticated])
+    def moderate(self, request, pk=None):
+        """
+        PUT/PATCH /api/applicant-experiences/{id}/moderate/
+        Admin moderation action to approve or reject reports.
+        """
+        if not (request.user and (request.user.is_staff or request.user.is_superuser)):
+            return Response(
+                {'error': 'Admin/staff privileges required to moderate experiences.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        new_status = request.data.get('status') or request.data.get('moderation_status') or request.data.get('action')
+        if not new_status:
+            return Response(
+                {'error': "Missing 'status' or 'moderation_status' field (choices: APPROVED, REJECTED, PENDING)."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        success, message, exp = ExperienceService.moderate_experience(
+            experience_id=pk,
+            new_status=new_status,
+            admin_user=request.user,
+            notes=request.data.get('notes')
+        )
+        if not success:
+            return Response({'error': message}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response({
+            'message': message,
+            'id': exp.id,
+            'moderation_status': exp.moderation_status,
+            'moderation_status_display': exp.get_moderation_status_display(),
+            'data': ApplicantExperienceSerializer(exp).data,
+        }, status=status.HTTP_200_OK)
+
+
+@api_view(['PUT', 'PATCH'])
+@permission_classes([IsAuthenticated])
+def admin_moderate_experience_view(request, pk=None):
+    """
+    PUT /api/admin/experiences/{id}/moderate
+    PATCH /api/admin/experiences/{id}/moderate
+    Admin endpoint to approve, reject, or mark pending an applicant experience.
+    Prevents fake spam submissions from reaching public scholarship pages.
+    """
+    if not (request.user and (request.user.is_staff or request.user.is_superuser)):
+        return Response(
+            {'error': 'Admin/staff privileges required to moderate experiences.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    new_status = request.data.get('status') or request.data.get('moderation_status') or request.data.get('action')
+    if not new_status:
+        return Response(
+            {'error': "Missing 'status' or 'moderation_status' field (choices: APPROVED, REJECTED, PENDING)."},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    success, message, exp = ExperienceService.moderate_experience(
+        experience_id=pk,
+        new_status=new_status,
+        admin_user=request.user,
+        notes=request.data.get('notes')
+    )
+    if not success:
+        return Response({'error': message}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response({
+        'message': message,
+        'id': exp.id,
+        'moderation_status': exp.moderation_status,
+        'moderation_status_display': exp.get_moderation_status_display(),
+        'data': ApplicantExperienceSerializer(exp).data,
+    }, status=status.HTTP_200_OK)
 
 
 # ── Service Provider Banking & Pickup Endpoints ─────────────

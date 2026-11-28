@@ -773,3 +773,158 @@ class CostCalculatorService:
             },
         }
 
+
+class ExperienceService:
+    """
+    ExperienceService:
+    - Computes aggregate admission stats per scholarship:
+        * totalReports
+        * averageAcceptedGpa
+        * acceptanceRate
+        * approvedInterviewQuestions
+        * outcome breakdowns (acceptedCount, waitlistedCount, rejectedCount)
+    - Enforces duplicate submission prevention per (user, scholarship, year)
+    - Manages admin moderation workflow to block fake spam posts
+    """
+
+    @staticmethod
+    def parse_interview_questions(text: str) -> List[str]:
+        """
+        Parses multi-line or bulleted interview question text into clean individual questions.
+        """
+        if not text:
+            return []
+        import re
+        questions: List[str] = []
+        lines = text.strip().splitlines()
+        for line in lines:
+            cleaned = line.strip()
+            if not cleaned:
+                continue
+            # Strip leading numbering like 1., 2), [1], -, *, •, Q1:
+            cleaned = re.sub(r'^(?:Q\d+[:.]?|\d+[\.\)]|[-*•]|\(\d+\))\s*', '', cleaned, flags=re.IGNORECASE).strip()
+            if len(cleaned) >= 8:
+                questions.append(cleaned)
+        if not questions and len(text.strip()) >= 8:
+            questions.append(text.strip())
+        return questions
+
+    @classmethod
+    def compute_summary_statistics(cls, scholarship_id: int) -> Dict[str, Any]:
+        """
+        Computes summary statistics per scholarship:
+          - totalReports: Total approved experience reports
+          - averageAcceptedGpa: Mean normalized GPA on 0-100 scale for accepted applicants
+          - acceptanceRate: Percentage of approved reports with outcome='ACCEPTED'
+          - approvedInterviewQuestions: Clean list of interview questions from approved reports
+          - acceptedCount, waitlistedCount, rejectedCount
+        """
+        from scholarships.models import ApplicantExperience
+        from django.db.models import Avg
+
+        approved_qs = ApplicantExperience.objects.filter(
+            scholarship_id=scholarship_id,
+            moderation_status='APPROVED'
+        )
+
+        total_reports = approved_qs.count()
+        accepted_qs = approved_qs.filter(outcome='ACCEPTED')
+        accepted_count = accepted_qs.count()
+        waitlisted_count = approved_qs.filter(outcome='WAITLISTED').count()
+        rejected_count = approved_qs.filter(outcome='REJECTED').count()
+
+        if total_reports > 0:
+            acceptance_rate = round((accepted_count / total_reports) * 100.0, 1)
+        else:
+            acceptance_rate = 0.0
+
+        avg_gpa = accepted_qs.filter(gpa_normalized_100__isnull=False).aggregate(
+            avg=Avg('gpa_normalized_100')
+        )['avg']
+        average_accepted_gpa = round(float(avg_gpa), 1) if avg_gpa is not None else None
+
+        # Extract approved interview questions
+        approved_interview_questions: List[str] = []
+        seen_questions = set()
+
+        for exp in approved_qs.exclude(interview_questions__isnull=True).exclude(interview_questions='').order_by('-created_at'):
+            parsed = cls.parse_interview_questions(exp.interview_questions or '')
+            for q in parsed:
+                norm = q.lower().strip()
+                if norm not in seen_questions:
+                    seen_questions.add(norm)
+                    approved_interview_questions.append(q)
+
+        return {
+            'totalReports': total_reports,
+            'averageAcceptedGpa': average_accepted_gpa,
+            'acceptanceRate': acceptance_rate,
+            'approvedInterviewQuestions': approved_interview_questions,
+            'acceptedCount': accepted_count,
+            'waitlistedCount': waitlisted_count,
+            'rejectedCount': rejected_count,
+            'outcomeBreakdown': {
+                'ACCEPTED': accepted_count,
+                'WAITLISTED': waitlisted_count,
+                'REJECTED': rejected_count,
+            },
+        }
+
+    @classmethod
+    def validate_duplicate_submission(cls, user, scholarship_id: int, application_year: int) -> Tuple[bool, str]:
+        """
+        Prevents a user from submitting duplicate reports for the same scholarship and year.
+        Returns (is_valid: bool, error_message: str).
+        """
+        if not user or not getattr(user, 'is_authenticated', False):
+            return True, ""
+
+        from scholarships.models import ApplicantExperience
+        existing = ApplicantExperience.objects.filter(
+            user=user,
+            scholarship_id=scholarship_id,
+            application_year=application_year
+        ).first()
+
+        if existing:
+            return False, (
+                f"You have already submitted an admissions experience for this scholarship for the {application_year} intake "
+                f"(Status: {existing.get_moderation_status_display()}). Duplicate submissions are not allowed."
+            )
+
+        return True, ""
+
+    @classmethod
+    def moderate_experience(
+        cls,
+        experience_id: int,
+        new_status: str,
+        admin_user=None,
+        notes: Optional[str] = None
+    ) -> Tuple[bool, str, Optional[Any]]:
+        """
+        Moderates an applicant experience to block spam or approve legitimate posts.
+        Allowed statuses: 'APPROVED', 'REJECTED', 'PENDING'
+        """
+        from scholarships.models import ApplicantExperience
+
+        try:
+            exp = ApplicantExperience.objects.select_related('scholarship', 'user').get(id=experience_id)
+        except ApplicantExperience.DoesNotExist:
+            return False, f"Applicant experience #{experience_id} does not exist.", None
+
+        clean_status = (new_status or '').upper().strip()
+        if clean_status in ('APPROVE', 'APPROVED'):
+            clean_status = 'APPROVED'
+        elif clean_status in ('REJECT', 'REJECTED'):
+            clean_status = 'REJECTED'
+        elif clean_status in ('PEND', 'PENDING'):
+            clean_status = 'PENDING'
+        else:
+            return False, f"Invalid moderation status '{new_status}'. Must be APPROVED, REJECTED, or PENDING.", None
+
+        exp.moderation_status = clean_status
+        exp.save(update_fields=['moderation_status', 'updated_at'])
+        return True, f"Experience #{exp.id} successfully updated to {clean_status}.", exp
+
+

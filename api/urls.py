@@ -65,6 +65,10 @@ urlpatterns = [
     path('provider/payout-request/', views.provider_request_payout_view, name='api-provider-payout-request'),
     path('provider/pickup/', views.provider_pickup_application_view, name='api-provider-pickup'),
 
+    # Admin Experience Moderation
+    path('admin/experiences/<int:pk>/moderate/', views.admin_moderate_experience_view, name='api-admin-moderate-experience'),
+    path('admin/experiences/<int:pk>/moderate', views.admin_moderate_experience_view),
+
     # Welcome message (Email & Twilio SMS)
     path('send-welcome-message/', views.send_welcome_message_view, name='api-send-welcome-message'),
 

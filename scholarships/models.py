@@ -294,6 +294,13 @@ class ApplicantExperience(models.Model):
             models.Index(fields=['outcome', 'moderation_status']),
             models.Index(fields=['applicant_country']),
         ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'scholarship', 'application_year'],
+                condition=models.Q(user__isnull=False),
+                name='unique_user_scholarship_year_experience'
+            )
+        ]
         verbose_name = 'Applicant Experience'
         verbose_name_plural = 'Applicant Experiences'
 

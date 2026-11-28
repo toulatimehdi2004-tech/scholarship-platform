@@ -211,7 +211,7 @@ export interface ApplicantExperience {
 }
 
 export interface SubmitApplicantExperiencePayload {
-  scholarship: number;
+  scholarship?: number;
   application_year?: number;
   applicant_country?: string;
   major: string;
@@ -222,6 +222,34 @@ export interface SubmitApplicantExperiencePayload {
   interview_questions?: string;
   advice_tip?: string;
   is_anonymous?: boolean;
+}
+
+export interface ScholarshipExperienceSummary {
+  scholarship_id: number;
+  scholarship_title: string;
+  totalReports: number;
+  averageAcceptedGpa: number | null;
+  acceptanceRate: number;
+  approvedInterviewQuestions: string[];
+  acceptedCount: number;
+  waitlistedCount: number;
+  rejectedCount: number;
+  outcomeBreakdown: {
+    ACCEPTED: number;
+    WAITLISTED: number;
+    REJECTED: number;
+  };
+  summary: {
+    totalReports: number;
+    averageAcceptedGpa: number | null;
+    acceptanceRate: number;
+    approvedInterviewQuestions: string[];
+    acceptedCount: number;
+    waitlistedCount: number;
+    rejectedCount: number;
+  };
+  experiences: ApplicantExperience[];
+  results: ApplicantExperience[];
 }
 
 export interface ScholarshipDetail {
@@ -1026,8 +1054,18 @@ export async function getScholarshipCostBreakdown(
 
 export async function getScholarshipExperiences(
   scholarshipId: number
-): Promise<ApiResponse<ApplicantExperience[]>> {
-  return fetchApi<ApplicantExperience[]>(`/scholarships/${scholarshipId}/experiences/`);
+): Promise<ApiResponse<ScholarshipExperienceSummary>> {
+  return fetchApi<ScholarshipExperienceSummary>(`/scholarships/${scholarshipId}/experiences/`);
+}
+
+export async function postScholarshipExperience(
+  scholarshipId: number,
+  data: SubmitApplicantExperiencePayload
+): Promise<ApiResponse<{ message: string; data: ApplicantExperience }>> {
+  return fetchApi<{ message: string; data: ApplicantExperience }>(`/scholarships/${scholarshipId}/experiences/`, {
+    method: 'POST',
+    body: JSON.stringify({ ...data, scholarship: scholarshipId }),
+  });
 }
 
 export async function getApplicantExperiences(
@@ -1044,6 +1082,20 @@ export async function submitApplicantExperience(
     method: 'POST',
     body: JSON.stringify(data),
   });
+}
+
+export async function moderateApplicantExperience(
+  experienceId: number,
+  status: 'APPROVED' | 'REJECTED' | 'PENDING',
+  notes?: string
+): Promise<ApiResponse<{ message: string; id: number; moderation_status: string; data: ApplicantExperience }>> {
+  return fetchApi<{ message: string; id: number; moderation_status: string; data: ApplicantExperience }>(
+    `/admin/experiences/${experienceId}/moderate`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ status, notes }),
+    }
+  );
 }
 
 // ── Universities API ───────────────────────────────────────

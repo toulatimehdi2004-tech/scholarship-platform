@@ -409,6 +409,7 @@ CREATE TABLE IF NOT EXISTS `applicant_experiences` (
     `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     CONSTRAINT `fk_ae_scholarship` FOREIGN KEY (`scholarship_id`) REFERENCES `scholarships_scholarship` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_ae_user` FOREIGN KEY (`user_id`) REFERENCES `auth_user` (`id`) ON DELETE SET NULL,
+    UNIQUE KEY `unique_user_scholarship_year_experience` (`user_id`, `scholarship_id`, `application_year`),
     INDEX `idx_ae_scholarship_mod` (`scholarship_id`, `moderation_status`),
     INDEX `idx_ae_outcome_mod` (`outcome`, `moderation_status`),
     INDEX `idx_ae_country` (`applicant_country`)
@@ -497,6 +498,30 @@ FROM `applicant_experiences` ae
 JOIN `scholarships_scholarship` s ON ae.`scholarship_id` = s.`id`
 WHERE ae.`moderation_status` = 'APPROVED'
 GROUP BY s.`title`, ae.`applicant_country`;
+
+-- Query 3: ExperienceService Statistics Simulator (Per-Scholarship Aggregate Stats)
+SELECT 
+    s.`id` AS scholarship_id,
+    s.`title` AS scholarship_title,
+    COUNT(ae.`id`) AS totalReports,
+    ROUND(
+        (SUM(CASE WHEN ae.`outcome` = 'ACCEPTED' THEN 1 ELSE 0 END) / COUNT(ae.`id`)) * 100.0, 
+        1
+    ) AS acceptanceRate,
+    ROUND(
+        AVG(CASE WHEN ae.`outcome` = 'ACCEPTED' THEN ae.`gpa_normalized_100` ELSE NULL END), 
+        1
+    ) AS averageAcceptedGpa,
+    SUM(CASE WHEN ae.`outcome` = 'ACCEPTED' THEN 1 ELSE 0 END) AS acceptedCount,
+    SUM(CASE WHEN ae.`outcome` = 'WAITLISTED' THEN 1 ELSE 0 END) AS waitlistedCount,
+    SUM(CASE WHEN ae.`outcome` = 'REJECTED' THEN 1 ELSE 0 END) AS rejectedCount
+FROM `scholarships_scholarship` s
+LEFT JOIN `applicant_experiences` ae 
+    ON s.`id` = ae.`scholarship_id` AND ae.`moderation_status` = 'APPROVED'
+WHERE s.`is_active` = 1
+GROUP BY s.`id`, s.`title`
+HAVING totalReports > 0
+ORDER BY totalReports DESC;
 
 SET FOREIGN_KEY_CHECKS = 1;
 
