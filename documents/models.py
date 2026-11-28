@@ -222,3 +222,114 @@ class DocumentExpiryAlert(models.Model):
     def __str__(self):
         return f"[{self.severity.upper()}] {self.user.username} - {self.title}"
 
+
+class CountryPairChecklist(models.Model):
+    """
+    Document Preparation & Legalization Checklist for Country Pairs:
+    e.g., Morocco -> China, Algeria -> China, or ALL -> China.
+    Details sequential step order, document requirements, exact government/Apostille
+    offices where to legalize, and official blank form download URLs.
+    """
+    origin_country = models.CharField(
+        max_length=100, default='Morocco',
+        help_text="Origin/home country of the student (e.g. Morocco, Algeria, or ALL)"
+    )
+    destination_country = models.CharField(
+        max_length=100, default='China',
+        help_text="Destination country for study (e.g. China)"
+    )
+    step_order = models.PositiveIntegerField(
+        default=1,
+        help_text="Sequential step order in the preparation roadmap"
+    )
+    title = models.CharField(
+        max_length=255,
+        help_text="Title of the document or step e.g. Casier Judiciaire (Fiche Anthropométrique)"
+    )
+    description = models.TextField(
+        blank=True, null=True,
+        help_text="Detailed instructions, required stamps, translation rules, validity duration"
+    )
+    where_to_legalize = models.TextField(
+        blank=True, null=True,
+        help_text="Exact government authorities, courts, MoFA, Apostille or Embassy where to legalize"
+    )
+    template_download_url = models.URLField(
+        max_length=500, blank=True, null=True,
+        help_text="Direct link to official blank form template (e.g., China Foreigner Physical Exam form)"
+    )
+    is_mandatory = models.BooleanField(
+        default=True,
+        help_text="Whether this checklist step is strictly required for visa/CSC admission"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'country_pair_checklists'
+        ordering = ['origin_country', 'destination_country', 'step_order']
+        indexes = [
+            models.Index(fields=['origin_country', 'destination_country', 'step_order']),
+            models.Index(fields=['destination_country']),
+        ]
+        verbose_name = 'Country Pair Checklist Step'
+        verbose_name_plural = 'Country Pair Checklist Steps'
+
+    def __str__(self):
+        return f"[{self.origin_country} -> {self.destination_country}] Step {self.step_order}: {self.title}"
+
+
+class StudentChecklistProgress(models.Model):
+    """
+    Per-student progress tracking across country-pair checklist steps:
+    Tracks completion status, completion timestamp, and notes per scholarship.
+    """
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='checklist_progress_records',
+        help_text="Student user tracking their checklist progress"
+    )
+    scholarship = models.ForeignKey(
+        'scholarships.Scholarship', on_delete=models.CASCADE, null=True, blank=True,
+        related_name='checklist_progress_records',
+        help_text="Tracked scholarship application context"
+    )
+    checklist_step = models.ForeignKey(
+        CountryPairChecklist, on_delete=models.CASCADE, related_name='student_progress_records',
+        help_text="Target checklist step being tracked"
+    )
+    is_completed = models.BooleanField(
+        default=False,
+        help_text="Whether student marked this legalization/document step as completed"
+    )
+    completed_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Timestamp when step was completed"
+    )
+    notes = models.TextField(
+        blank=True, null=True,
+        help_text="Student personal notes, appointment date, or document reference number"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'student_checklist_progress'
+        ordering = ['checklist_step__step_order', '-created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'scholarship', 'checklist_step'],
+                name='unique_user_scholarship_step_progress'
+            )
+        ]
+        indexes = [
+            models.Index(fields=['user', 'scholarship', 'is_completed']),
+            models.Index(fields=['user', 'is_completed']),
+        ]
+        verbose_name = 'Student Checklist Progress'
+        verbose_name_plural = 'Student Checklist Progress Records'
+
+    def __str__(self):
+        status = "COMPLETED" if self.is_completed else "PENDING"
+        sch_title = self.scholarship.title if self.scholarship else "General"
+        return f"{self.user.username} - {self.checklist_step.title} [{status}] ({sch_title})"
+

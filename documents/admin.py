@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Document, DocumentScan, StudentDocument, DocumentExpiryAlert
+from .models import Document, DocumentScan, StudentDocument, DocumentExpiryAlert, CountryPairChecklist, StudentChecklistProgress
 
 class DocumentAdmin(admin.ModelAdmin):
     list_display = ('title', 'student', 'document_type', 'status', 'is_verified', 'created_at')
@@ -48,7 +48,23 @@ class DocumentExpiryAlertAdmin(admin.ModelAdmin):
     readonly_fields = ('created_at', 'updated_at')
 
 
+class CountryPairChecklistAdmin(admin.ModelAdmin):
+    list_display = ('step_order', 'title', 'origin_country', 'destination_country', 'where_to_legalize', 'is_mandatory', 'template_download_url', 'created_at')
+    list_filter = ('origin_country', 'destination_country', 'is_mandatory')
+    search_fields = ('title', 'description', 'where_to_legalize')
+    ordering = ('origin_country', 'destination_country', 'step_order')
+
+
+class StudentChecklistProgressAdmin(admin.ModelAdmin):
+    list_display = ('user', 'checklist_step', 'scholarship', 'is_completed', 'completed_at', 'created_at')
+    list_filter = ('is_completed', 'checklist_step__origin_country', 'checklist_step__destination_country')
+    search_fields = ('user__username', 'checklist_step__title', 'notes')
+    readonly_fields = ('created_at', 'updated_at')
+
+
 admin.site.register(Document, DocumentAdmin)
 admin.site.register(DocumentScan, DocumentScanAdmin)
 admin.site.register(StudentDocument, StudentDocumentAdmin)
 admin.site.register(DocumentExpiryAlert, DocumentExpiryAlertAdmin)
+admin.site.register(CountryPairChecklist, CountryPairChecklistAdmin)
+admin.site.register(StudentChecklistProgress, StudentChecklistProgressAdmin)

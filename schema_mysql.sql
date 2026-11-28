@@ -523,5 +523,120 @@ GROUP BY s.`id`, s.`title`
 HAVING totalReports > 0
 ORDER BY totalReports DESC;
 
+-- -----------------------------------------------------------------------------
+-- 9. Country Pair Checklists & Student Legalization Progress
+-- -----------------------------------------------------------------------------
+
+-- Create Country Pair Checklists Table
+CREATE TABLE IF NOT EXISTS `country_pair_checklists` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `origin_country` VARCHAR(100) NOT NULL DEFAULT 'Morocco' COMMENT 'Student origin/home country (e.g. Morocco, Algeria, ALL)',
+    `destination_country` VARCHAR(100) NOT NULL DEFAULT 'China' COMMENT 'Destination country of study (e.g. China)',
+    `step_order` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Sequential roadmap step order',
+    `title` VARCHAR(255) NOT NULL COMMENT 'Document or procedure title',
+    `description` TEXT NULL COMMENT 'Detailed instructions, validity duration, medical checks',
+    `where_to_legalize` TEXT NULL COMMENT 'Exact government offices, courts, Apostille portal, or Embassy',
+    `template_download_url` VARCHAR(500) NULL COMMENT 'Official blank form template download link',
+    `is_mandatory` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 = strictly required for visa/CSC admission',
+    `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    INDEX `idx_cpc_pair_order` (`origin_country`, `destination_country`, `step_order`),
+    INDEX `idx_cpc_destination` (`destination_country`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Create Student Checklist Progress Table
+CREATE TABLE IF NOT EXISTS `student_checklist_progress` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `user_id` INT NOT NULL COMMENT 'Student user',
+    `scholarship_id` INT NULL COMMENT 'Tracked scholarship application context',
+    `checklist_step_id` BIGINT NOT NULL COMMENT 'Target checklist step',
+    `is_completed` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = marked as completed by student',
+    `completed_at` DATETIME(6) NULL COMMENT 'Completion timestamp',
+    `notes` TEXT NULL COMMENT 'Student notes, appointment dates, or reference numbers',
+    `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    CONSTRAINT `fk_scp_user` FOREIGN KEY (`user_id`) REFERENCES `auth_user` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_scp_scholarship` FOREIGN KEY (`scholarship_id`) REFERENCES `scholarships_scholarship` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_scp_step` FOREIGN KEY (`checklist_step_id`) REFERENCES `country_pair_checklists` (`id`) ON DELETE CASCADE,
+    UNIQUE KEY `unique_user_scholarship_step_progress` (`user_id`, `scholarship_id`, `checklist_step_id`),
+    INDEX `idx_scp_user_sch_comp` (`user_id`, `scholarship_id`, `is_completed`),
+    INDEX `idx_scp_user_comp` (`user_id`, `is_completed`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Sample Seed Steps: Morocco -> China Official Document Preparation
+INSERT INTO `country_pair_checklists` (
+    `origin_country`, `destination_country`, `step_order`, `title`, 
+    `description`, `where_to_legalize`, `template_download_url`, `is_mandatory`
+) VALUES
+(
+    'Morocco', 'China', 1, 
+    'Formulaire d\'Examen Médical pour Étrangers (Foreigner Physical Exam)',
+    'Formulaire bilingue (Anglais/Chinois) officiel de 2 pages requis par le CSC et les universités chinoises. Exige : photo d\'identité avec cachet humide à cheval, ECG, radio des poumons, sérologie (VIH, Syphilis, Hépatite B) et mention finale Fit to Study. Validité : 6 mois.',
+    'Hôpital Public ou Clinique / Médecin Généraliste agréé au Maroc + Laboratoire d\'analyses. Cachet et signature obligatoires sur chaque page.',
+    'https://www.campuschina.org/upload/file/20190520/20190520141938_5247.pdf',
+    1
+),
+(
+    'Morocco', 'China', 2, 
+    'Casier Judiciaire & Fiche Anthropométrique (Non-Criminal Record)',
+    'Attestation de casier judiciaire vierge délivrée par la DGSN ou le Ministère de la Justice, traduite en anglais par traducteur assermenté. Validité maximale : 6 mois au jour du dépôt.',
+    'Commissariat Central de Police (DGSN) / Tribunal de Première Instance, puis Apostille sur le portail officiel apostille.ma ou au Tribunal.',
+    'https://casierjudiciaire.justice.gov.ma/',
+    1
+),
+(
+    'Morocco', 'China', 3, 
+    'Diplôme & Relevés de Notes Certifiés (Apostille Maroc)',
+    'Copies certifiées conformes du Baccalauréat, Licence ou Master, accompagnées de l\'ensemble des relevés de notes semestriels traduits en anglais par un traducteur assermenté.',
+    'Traducteur assermenté agréé près la Cour d\'Appel, puis légalisation par Apostille (Convention de La Haye) au Tribunal de Première Instance.',
+    'https://www.apostille.ma/',
+    1
+),
+(
+    'Morocco', 'China', 4, 
+    'Deux Lettres de Recommandation Académiques (Professeurs)',
+    'Rédigées en anglais sur papier à en-tête officiel de l\'université marocaine d\'origine par deux Professeurs Habilités ou Professeurs de l\'Enseignement Supérieur (PES).',
+    'Signées et tamponnées par les professeurs avec coordonnées académiques institutionnelles (.ac.ma ou .ma).',
+    NULL,
+    1
+),
+(
+    'Morocco', 'China', 5, 
+    'Projet de Recherche / Study Plan (Plan d\'Études)',
+    'Projet de recherche académique dactylographié en anglais (minimum 800 mots pour Master, 1500 mots pour Doctorat) exposant le contexte, problématique, méthodologie et laboratoire ciblé.',
+    'Document académique personnel signé par l\'étudiant (validation préalable recommandée par un enseignant-chercheur).',
+    NULL,
+    1
+)
+ON DUPLICATE KEY UPDATE `title` = VALUES(`title`);
+
+-- Sample Student Checklist Progress Seed (User ID 1)
+INSERT INTO `student_checklist_progress` (`user_id`, `scholarship_id`, `checklist_step_id`, `is_completed`, `completed_at`, `notes`)
+SELECT 1, s.`id`, c.`id`, 1, CURRENT_TIMESTAMP(6), 'Apostille obtenue au Tribunal de Première Instance de Casablanca'
+FROM `country_pair_checklists` c
+CROSS JOIN `scholarships_scholarship` s
+WHERE c.`origin_country` = 'Morocco' AND c.`step_order` = 2 AND s.`is_active` = 1
+LIMIT 1
+ON DUPLICATE KEY UPDATE `is_completed` = VALUES(`is_completed`);
+
+-- Analytical Query: Student Preparation Readiness by Scholarship
+SELECT 
+    u.`username`,
+    s.`title` AS scholarship_title,
+    COUNT(c.`id`) AS total_required_steps,
+    SUM(CASE WHEN scp.`is_completed` = 1 THEN 1 ELSE 0 END) AS completed_steps,
+    ROUND((SUM(CASE WHEN scp.`is_completed` = 1 THEN 1 ELSE 0 END) / COUNT(c.`id`)) * 100.0, 1) AS preparation_readiness_percentage,
+    GROUP_CONCAT(CASE WHEN scp.`is_completed` = 0 OR scp.`is_completed` IS NULL THEN c.`title` ELSE NULL END SEPARATOR ' | ') AS pending_legalizations
+FROM `country_pair_checklists` c
+CROSS JOIN `auth_user` u
+LEFT JOIN `scholarships_scholarship` s ON s.`is_active` = 1
+LEFT JOIN `student_checklist_progress` scp 
+    ON scp.`checklist_step_id` = c.`id` 
+    AND scp.`user_id` = u.`id` 
+    AND (scp.`scholarship_id` = s.`id` OR scp.`scholarship_id` IS NULL)
+WHERE c.`origin_country` = 'Morocco' AND c.`destination_country` = 'China' AND u.`id` = 1
+GROUP BY u.`username`, s.`id`, s.`title`
+LIMIT 5;
+
 SET FOREIGN_KEY_CHECKS = 1;
 

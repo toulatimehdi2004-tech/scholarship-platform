@@ -79,7 +79,7 @@ def send_resilient_email(subject, plain_message, recipient_list, html_message=No
 from students.models import Student, StudentProfile, EmailVerification, SuccessStory, ExperienceReview
 from scholarships.models import University, Scholarship, CityLivingCost, ApplicantExperience
 from scholarships.services import GpaConversionService, EligibilityService, CostCalculatorService, ExperienceService
-from documents.models import Document, StudentDocument, DocumentExpiryAlert
+from documents.models import Document, StudentDocument, DocumentExpiryAlert, CountryPairChecklist, StudentChecklistProgress
 from documents.timezone_utils import DeadlineTimezoneUtil
 from documents.services import DocumentExpiryCheckService
 from ai_assistant.models import (
@@ -98,7 +98,8 @@ from .serializers import (
     ServiceOrderSerializer, SuccessStorySerializer,
     ExperienceReviewSerializer, CityLivingCostSerializer,
     StudentDocumentSerializer, DocumentExpiryAlertSerializer,
-    ApplicantExperienceSerializer,
+    ApplicantExperienceSerializer, CountryPairChecklistSerializer,
+    StudentChecklistProgressSerializer,
 )
 
 
@@ -1642,6 +1643,177 @@ class StudentDocumentViewSet(DocumentViewSet):
     inheriting from DocumentViewSet.
     """
     pass
+
+
+class CountryPairChecklistViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    GET /api/country-checklists/
+    GET /api/checklists/
+    Lists sequential document preparation & legalization roadmap for country pairs (e.g., Morocco -> China).
+    Query parameters:
+      ?origin=Morocco
+      ?destination=China
+    """
+    serializer_class = CountryPairChecklistSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        qs = CountryPairChecklist.objects.all().order_by('origin_country', 'destination_country', 'step_order')
+        origin = self.request.query_params.get('origin') or self.request.query_params.get('origin_country')
+        if origin:
+            qs = qs.filter(Q(origin_country__iexact=origin.strip()) | Q(origin_country='ALL'))
+        destination = self.request.query_params.get('destination') or self.request.query_params.get('destination_country')
+        if destination:
+            qs = qs.filter(destination_country__iexact=destination.strip())
+        return qs
+
+
+class StudentChecklistProgressViewSet(viewsets.ModelViewSet):
+    """
+    CRUD /api/checklist-progress/
+    Tracks per-student progress on document preparation & legalization checklist steps.
+    GET   /api/checklist-progress/?scholarship=<id>
+    POST  /api/checklist-progress/toggle/
+    GET   /api/checklist-progress/summary/?scholarship=<id>
+    """
+    serializer_class = StudentChecklistProgressSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        user = self.request.user if self.request.user.is_authenticated else None
+        if not user:
+            if self.request.user and self.request.user.is_staff:
+                qs = StudentChecklistProgress.objects.all()
+            else:
+                return StudentChecklistProgress.objects.none()
+        else:
+            qs = StudentChecklistProgress.objects.filter(user=user)
+
+        scholarship_id = self.request.query_params.get('scholarship')
+        if scholarship_id:
+            qs = qs.filter(scholarship_id=scholarship_id)
+
+        step_id = self.request.query_params.get('step') or self.request.query_params.get('checklist_step')
+        if step_id:
+            qs = qs.filter(checklist_step_id=step_id)
+
+        return qs.select_related('checklist_step', 'scholarship', 'user').order_by('checklist_step__step_order')
+
+    def perform_create(self, serializer):
+        user = self.request.user if self.request.user.is_authenticated else None
+        completed = serializer.validated_data.get('is_completed', False)
+        completed_at = timezone.now() if completed else None
+        serializer.save(user=user, completed_at=completed_at)
+
+    @action(detail=False, methods=['post'], url_path='toggle', permission_classes=[AllowAny])
+    def toggle(self, request):
+        """
+        POST /api/checklist-progress/toggle/
+        Payload: {
+            "checklist_step": 1,
+            "scholarship": 408 (optional),
+            "is_completed": true (optional, toggles if omitted),
+            "notes": "Appointment taken for Apostille" (optional)
+        }
+        """
+        user = request.user if request.user.is_authenticated else None
+        if not user:
+            user = User.objects.filter(is_active=True).first()
+            if not user:
+                return Response({'error': 'Authentication required to track checklist progress.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+        step_id = request.data.get('checklist_step') or request.data.get('checklist_step_id') or request.data.get('step_id')
+        if not step_id:
+            return Response({'error': "Missing required field 'checklist_step'."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            step = CountryPairChecklist.objects.get(id=step_id)
+        except CountryPairChecklist.DoesNotExist:
+            return Response({'error': f"Checklist step #{step_id} not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        scholarship_id = request.data.get('scholarship') or request.data.get('scholarship_id')
+        scholarship = None
+        if scholarship_id:
+            try:
+                scholarship = Scholarship.objects.get(id=scholarship_id)
+            except Scholarship.DoesNotExist:
+                pass
+
+        obj, created = StudentChecklistProgress.objects.get_or_create(
+            user=user,
+            scholarship=scholarship,
+            checklist_step=step,
+            defaults={'is_completed': False}
+        )
+
+        explicit_completed = request.data.get('is_completed')
+        if explicit_completed is not None:
+            if isinstance(explicit_completed, str):
+                obj.is_completed = explicit_completed.lower() in ('true', '1')
+            else:
+                obj.is_completed = bool(explicit_completed)
+        else:
+            obj.is_completed = not obj.is_completed
+
+        obj.completed_at = timezone.now() if obj.is_completed else None
+
+        if 'notes' in request.data:
+            obj.notes = request.data['notes']
+
+        obj.save()
+
+        serializer = StudentChecklistProgressSerializer(obj)
+        return Response({
+            'message': f"Step '{step.title}' marked as {'completed' if obj.is_completed else 'pending'}.",
+            'data': serializer.data
+        }, status=status.HTTP_200_OK if not created else status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['get'], url_path='summary', permission_classes=[AllowAny])
+    def summary(self, request):
+        """
+        GET /api/checklist-progress/summary/?origin=Morocco&destination=China&scholarship=<id>
+        Returns total steps, completed count, completion percentage, and remaining steps.
+        """
+        user = request.user if request.user.is_authenticated else None
+        if not user:
+            user = User.objects.filter(is_active=True).first()
+
+        origin = request.query_params.get('origin') or 'Morocco'
+        destination = request.query_params.get('destination') or 'China'
+        scholarship_id = request.query_params.get('scholarship')
+
+        all_steps = CountryPairChecklist.objects.filter(
+            Q(origin_country__iexact=origin) | Q(origin_country='ALL'),
+            destination_country__iexact=destination
+        ).order_by('step_order')
+
+        total_steps = all_steps.count()
+        completed_ids = set()
+        if user:
+            user_prog_qs = StudentChecklistProgress.objects.filter(
+                user=user,
+                is_completed=True,
+                checklist_step__in=all_steps
+            )
+            if scholarship_id:
+                user_prog_qs = user_prog_qs.filter(scholarship_id=scholarship_id)
+            completed_ids = set(user_prog_qs.values_list('checklist_step_id', flat=True))
+
+        completed_count = len(completed_ids)
+        percent = round((completed_count / total_steps * 100.0), 1) if total_steps > 0 else 0.0
+
+        return Response({
+            'origin_country': origin,
+            'destination_country': destination,
+            'scholarship_id': scholarship_id,
+            'total_steps': total_steps,
+            'completed_steps': completed_count,
+            'remaining_steps': total_steps - completed_count,
+            'completion_percentage': percent,
+            'is_fully_prepared': completed_count >= total_steps and total_steps > 0,
+            'steps': CountryPairChecklistSerializer(all_steps, many=True).data,
+            'completed_step_ids': list(completed_ids),
+        })
 
 
 

@@ -252,6 +252,53 @@ export interface ScholarshipExperienceSummary {
   results: ApplicantExperience[];
 }
 
+export interface CountryPairChecklist {
+  id: number;
+  origin_country: string;
+  destination_country: string;
+  step_order: number;
+  title: string;
+  description?: string | null;
+  where_to_legalize?: string | null;
+  template_download_url?: string | null;
+  is_mandatory: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StudentChecklistProgress {
+  id: number;
+  user?: number;
+  username?: string;
+  scholarship?: number | null;
+  scholarship_title?: string | null;
+  checklist_step: number;
+  step_order?: number;
+  step_title?: string;
+  step_description?: string;
+  where_to_legalize?: string;
+  template_download_url?: string | null;
+  is_mandatory?: boolean;
+  is_completed: boolean;
+  completed_at?: string | null;
+  notes?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ChecklistSummaryResponse {
+  origin_country: string;
+  destination_country: string;
+  scholarship_id?: number | string | null;
+  total_steps: number;
+  completed_steps: number;
+  remaining_steps: number;
+  completion_percentage: number;
+  is_fully_prepared: boolean;
+  steps: CountryPairChecklist[];
+  completed_step_ids: number[];
+}
+
 export interface ScholarshipDetail {
   id: number;
   title: string;
@@ -1096,6 +1143,46 @@ export async function moderateApplicantExperience(
       body: JSON.stringify({ status, notes }),
     }
   );
+}
+
+// ── Country Pair Checklists & Legalization API ─────────────
+export async function getCountryPairChecklists(
+  origin?: string,
+  destination?: string
+): Promise<ApiResponse<CountryPairChecklist[]>> {
+  const params = new URLSearchParams();
+  if (origin) params.append("origin", origin);
+  if (destination) params.append("destination", destination);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return fetchApi<CountryPairChecklist[]>(`/country-checklists/${query}`);
+}
+
+export async function getStudentChecklistProgress(
+  params?: { scholarship?: number; step?: number }
+): Promise<ApiResponse<StudentChecklistProgress[]>> {
+  const query = params ? "?" + new URLSearchParams(params as any).toString() : "";
+  return fetchApi<StudentChecklistProgress[]>(`/checklist-progress/${query}`);
+}
+
+export async function toggleChecklistStepProgress(
+  payload: {
+    checklist_step: number;
+    scholarship?: number;
+    is_completed?: boolean;
+    notes?: string;
+  }
+): Promise<ApiResponse<{ message: string; data: StudentChecklistProgress }>> {
+  return fetchApi<{ message: string; data: StudentChecklistProgress }>('/checklist-progress/toggle/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getChecklistProgressSummary(
+  params?: { origin?: string; destination?: string; scholarship?: number }
+): Promise<ApiResponse<ChecklistSummaryResponse>> {
+  const query = params ? "?" + new URLSearchParams(params as any).toString() : "";
+  return fetchApi<ChecklistSummaryResponse>(`/checklist-progress/summary/${query}`);
 }
 
 // ── Universities API ───────────────────────────────────────

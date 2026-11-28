@@ -337,7 +337,7 @@ class AIChatRequestSerializer(serializers.Serializer):
 
 # ── Documents ────────────────────────────────────────────────
 
-from documents.models import Document, DocumentScan, StudentDocument, DocumentExpiryAlert
+from documents.models import Document, DocumentScan, StudentDocument, DocumentExpiryAlert, CountryPairChecklist, StudentChecklistProgress
 
 class DocumentScanSerializer(serializers.ModelSerializer):
     class Meta:
@@ -473,6 +473,38 @@ class DocumentExpiryAlertSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at',
         ]
         read_only_fields = fields
+
+
+class CountryPairChecklistSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CountryPairChecklist
+        fields = [
+            'id', 'origin_country', 'destination_country', 'step_order',
+            'title', 'description', 'where_to_legalize', 'template_download_url',
+            'is_mandatory', 'created_at', 'updated_at'
+        ]
+
+
+class StudentChecklistProgressSerializer(serializers.ModelSerializer):
+    step_order = serializers.IntegerField(source='checklist_step.step_order', read_only=True)
+    step_title = serializers.CharField(source='checklist_step.title', read_only=True)
+    step_description = serializers.CharField(source='checklist_step.description', read_only=True)
+    where_to_legalize = serializers.CharField(source='checklist_step.where_to_legalize', read_only=True)
+    template_download_url = serializers.CharField(source='checklist_step.template_download_url', read_only=True)
+    is_mandatory = serializers.BooleanField(source='checklist_step.is_mandatory', read_only=True)
+    scholarship_title = serializers.CharField(source='scholarship.title', read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
+
+    class Meta:
+        model = StudentChecklistProgress
+        fields = [
+            'id', 'user', 'username', 'scholarship', 'scholarship_title', 'checklist_step',
+            'step_order', 'step_title', 'step_description', 'where_to_legalize',
+            'template_download_url', 'is_mandatory',
+            'is_completed', 'completed_at', 'notes',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['user', 'completed_at', 'created_at', 'updated_at']
 
 
 
