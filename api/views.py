@@ -81,7 +81,7 @@ from scholarships.models import University, Scholarship, CityLivingCost, Applica
 from scholarships.services import GpaConversionService, EligibilityService, CostCalculatorService, ExperienceService
 from documents.models import Document, StudentDocument, DocumentExpiryAlert, CountryPairChecklist, StudentChecklistProgress
 from documents.timezone_utils import DeadlineTimezoneUtil
-from documents.services import DocumentExpiryCheckService
+from documents.services import DocumentExpiryCheckService, ChecklistService, EmailGeneratorService
 from ai_assistant.models import (
     ApplicationTracker, ScholarshipMatch, AISuggestion
 )
@@ -1814,6 +1814,113 @@ class StudentChecklistProgressViewSet(viewsets.ModelViewSet):
             'steps': CountryPairChecklistSerializer(all_steps, many=True).data,
             'completed_step_ids': list(completed_ids),
         })
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def checklists_view(request):
+    """
+    GET /api/checklists
+    Returns ordered preparation & legalization checklist matching (origin, destination)
+    with automatic fallback to ('ALL', destination).
+    Query params:
+      ?origin=Morocco
+      ?destination=China
+      ?scholarship=<id>
+    """
+    origin = request.query_params.get('origin') or request.query_params.get('origin_country') or 'Morocco'
+    destination = request.query_params.get('destination') or request.query_params.get('destination_country') or 'China'
+    scholarship_id = request.query_params.get('scholarship') or request.query_params.get('scholarship_id')
+    if scholarship_id:
+        try:
+            scholarship_id = int(scholarship_id)
+        except ValueError:
+            scholarship_id = None
+
+    user = request.user if request.user.is_authenticated else None
+    result = ChecklistService.get_ordered_checklist(
+        origin_country=origin,
+        destination_country=destination,
+        user=user,
+        scholarship_id=scholarship_id
+    )
+    return Response(result, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def checklists_toggle_view(request):
+    """
+    POST /api/checklists/toggle
+    Allows toggling checkbox completion per saved scholarship.
+    Payload:
+      {
+        "checklist_step": 1,
+        "scholarship": 408 (optional),
+        "is_completed": true (optional, toggles if omitted),
+        "notes": "Apostille obtained" (optional)
+      }
+    """
+    step_id = request.data.get('checklist_step') or request.data.get('checklist_step_id') or request.data.get('step_id')
+    if not step_id:
+        return Response({'error': "Missing required field 'checklist_step'."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        step_id = int(step_id)
+    except ValueError:
+        return Response({'error': "Field 'checklist_step' must be an integer ID."}, status=status.HTTP_400_BAD_REQUEST)
+
+    scholarship_id = request.data.get('scholarship') or request.data.get('scholarship_id')
+    if scholarship_id is not None:
+        try:
+            scholarship_id = int(scholarship_id)
+        except ValueError:
+            scholarship_id = None
+
+    is_completed = request.data.get('is_completed')
+    notes = request.data.get('notes')
+
+    user = request.user if request.user.is_authenticated else None
+    success, message, progress, summary = ChecklistService.toggle_step_completion(
+        user=user,
+        checklist_step_id=step_id,
+        scholarship_id=scholarship_id,
+        is_completed=is_completed,
+        notes=notes
+    )
+
+    if not success:
+        return Response({'error': message}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response({
+        'message': message,
+        'data': StudentChecklistProgressSerializer(progress).data if progress else None,
+        'summary': summary
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def generate_professor_email_view(request):
+    """
+    POST /api/tools/generate-professor-email
+    Offline template-based email generator for Pre-Admission / Acceptance Letter outreach.
+    Payload:
+      {
+        "studentName": "Mehdi Benali",
+        "nationality": "Moroccan",
+        "targetDegree": "Master's Degree",
+        "major": "Computer Science & AI",
+        "gpa": "17.0/20",
+        "researchTopic": "Edge AI and Distributed Systems",
+        "professorName": "Prof. Zhang",
+        "universityName": "Tsinghua University",
+        "includeChineseSummary": true
+      }
+    """
+    data = request.data
+    result = EmailGeneratorService.generate_professor_outreach(data)
+    return Response(result, status=status.HTTP_200_OK)
 
 
 

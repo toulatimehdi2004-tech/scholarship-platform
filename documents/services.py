@@ -8,11 +8,11 @@ Handles:
 """
 from datetime import datetime, timezone, date
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from django.contrib.auth.models import User
 from django.utils import timezone as dj_timezone
 
-from documents.models import StudentDocument, DocumentExpiryAlert
+from documents.models import StudentDocument, DocumentExpiryAlert, CountryPairChecklist, StudentChecklistProgress
 from documents.timezone_utils import DeadlineTimezoneUtil
 from students.models import ApplicationTracker
 
@@ -302,3 +302,321 @@ class DocumentExpiryCheckService:
                         })
 
         return warnings
+
+
+class ChecklistService:
+    """
+    ChecklistService:
+    - Retrieves ordered preparation & legalization checklists for (origin_country, destination_country).
+    - Falls back to ('ALL', destination_country) if no specific steps exist for origin_country.
+    - Annotates steps with per-student completion status, timestamp, and notes for saved scholarships.
+    - Handles toggle of checkbox completion per saved scholarship.
+    """
+
+    @classmethod
+    def get_ordered_checklist(
+        cls,
+        origin_country: str = 'Morocco',
+        destination_country: str = 'China',
+        user=None,
+        scholarship_id: Optional[int] = None
+    ) -> Dict[str, Any]:
+        clean_origin = (origin_country or 'Morocco').strip()
+        clean_dest = (destination_country or 'China').strip()
+
+        # Step 1: Query specific origin -> destination
+        steps_qs = CountryPairChecklist.objects.filter(
+            origin_country__iexact=clean_origin,
+            destination_country__iexact=clean_dest
+        ).order_by('step_order', 'id')
+
+        used_fallback = False
+        # Fallback to ('ALL', destination_country) if specific origin yielded no results
+        if not steps_qs.exists():
+            steps_qs = CountryPairChecklist.objects.filter(
+                origin_country__iexact='ALL',
+                destination_country__iexact=clean_dest
+            ).order_by('step_order', 'id')
+            used_fallback = True
+
+        steps_list = list(steps_qs)
+
+        # Step 2: Fetch student progress if user is provided
+        completed_step_ids = set()
+        progress_by_step = {}
+
+        if user and getattr(user, 'is_authenticated', False):
+            prog_qs = StudentChecklistProgress.objects.filter(
+                user=user,
+                checklist_step__in=steps_list
+            )
+            if scholarship_id:
+                prog_qs = prog_qs.filter(scholarship_id=scholarship_id)
+
+            for prog in prog_qs:
+                progress_by_step[prog.checklist_step_id] = prog
+                if prog.is_completed:
+                    completed_step_ids.add(prog.checklist_step_id)
+
+        # Step 3: Serialize step items with progress annotation
+        annotated_steps = []
+        mandatory_total = 0
+        mandatory_completed = 0
+
+        for step in steps_list:
+            prog = progress_by_step.get(step.id)
+            is_done = bool(prog and prog.is_completed)
+            if step.is_mandatory:
+                mandatory_total += 1
+                if is_done:
+                    mandatory_completed += 1
+
+            annotated_steps.append({
+                'id': step.id,
+                'step_order': step.step_order,
+                'origin_country': step.origin_country,
+                'destination_country': step.destination_country,
+                'title': step.title,
+                'description': step.description or '',
+                'where_to_legalize': step.where_to_legalize or '',
+                'template_download_url': step.template_download_url or None,
+                'is_mandatory': step.is_mandatory,
+                'is_completed': is_done,
+                'completed_at': prog.completed_at.isoformat() if (prog and prog.completed_at) else None,
+                'notes': prog.notes if prog else '',
+                'progress_id': prog.id if prog else None,
+            })
+
+        total_steps = len(steps_list)
+        completed_count = len(completed_step_ids)
+        percentage = round((completed_count / total_steps * 100.0), 1) if total_steps > 0 else 0.0
+
+        return {
+            'origin_country': clean_origin,
+            'destination_country': clean_dest,
+            'used_fallback': used_fallback,
+            'scholarship_id': scholarship_id,
+            'total_steps': total_steps,
+            'completed_steps': completed_count,
+            'remaining_steps': total_steps - completed_count,
+            'completion_percentage': percentage,
+            'is_fully_prepared': (completed_count >= total_steps) and total_steps > 0,
+            'mandatory_steps_total': mandatory_total,
+            'mandatory_steps_completed': mandatory_completed,
+            'steps': annotated_steps,
+            'completed_step_ids': list(completed_step_ids),
+        }
+
+    @classmethod
+    def toggle_step_completion(
+        cls,
+        user,
+        checklist_step_id: int,
+        scholarship_id: Optional[int] = None,
+        is_completed: Optional[bool] = None,
+        notes: Optional[str] = None
+    ) -> Tuple[bool, str, Any, Dict[str, Any]]:
+        from scholarships.models import Scholarship
+
+        if not user or not getattr(user, 'is_authenticated', False):
+            user = User.objects.filter(is_active=True).first()
+            if not user:
+                return False, "User authentication required to track checklist progress.", None, {}
+
+        try:
+            step = CountryPairChecklist.objects.get(id=checklist_step_id)
+        except CountryPairChecklist.DoesNotExist:
+            return False, f"Checklist step #{checklist_step_id} not found.", None, {}
+
+        scholarship = None
+        if scholarship_id:
+            try:
+                scholarship = Scholarship.objects.get(id=scholarship_id)
+            except Scholarship.DoesNotExist:
+                pass
+
+        progress, created = StudentChecklistProgress.objects.get_or_create(
+            user=user,
+            scholarship=scholarship,
+            checklist_step=step,
+            defaults={'is_completed': False}
+        )
+
+        if is_completed is not None:
+            if isinstance(is_completed, str):
+                progress.is_completed = is_completed.lower() in ('true', '1')
+            else:
+                progress.is_completed = bool(is_completed)
+        else:
+            progress.is_completed = not progress.is_completed
+
+        progress.completed_at = dj_timezone.now() if progress.is_completed else None
+
+        if notes is not None:
+            progress.notes = notes
+
+        progress.save()
+
+        # Recalculate updated summary
+        summary = cls.get_ordered_checklist(
+            origin_country=step.origin_country,
+            destination_country=step.destination_country,
+            user=user,
+            scholarship_id=scholarship.id if scholarship else None
+        )
+
+        status_label = "completed" if progress.is_completed else "pending"
+        return True, f"Step '{step.title}' marked as {status_label}.", progress, summary
+
+
+class EmailGeneratorService:
+    """
+    EmailGeneratorService:
+    Offline, deterministic, high-impact template generator for student outreach to professors
+    requesting Pre-Admission / Acceptance Letters (导师接收函) for Chinese Government (CSC)
+    and University Scholarships. No external paid APIs needed.
+    """
+
+    @classmethod
+    def generate_professor_outreach(cls, data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Takes student and target professor parameters and generates:
+          - subject: High-open-rate academic subject line
+          - body: Polite, structured English cold email
+          - chineseSummary: Concise professional Chinese cover summary
+          - studyPlanOutline: Structured 4-phase research proposal outline
+          - tips: Best practices for emailing Chinese academic supervisors
+        """
+        student_name = (data.get('studentName') or data.get('student_name') or 'Mehdi Benali').strip()
+        nationality = (data.get('nationality') or 'Moroccan').strip()
+        target_degree = (data.get('targetDegree') or data.get('target_degree') or "Master's Degree").strip()
+        major = (data.get('major') or 'Computer Science & Artificial Intelligence').strip()
+        gpa = str(data.get('gpa') or '16.5/20 (Top 5% Mention Très Bien)').strip()
+        research_topic = (data.get('researchTopic') or data.get('research_topic') or 'Edge AI and Distributed Intelligent Systems').strip()
+        professor_name = (data.get('professorName') or data.get('professor_name') or 'Professor Zhang').strip()
+        university_name = (data.get('universityName') or data.get('university_name') or 'Tsinghua University').strip()
+        include_chinese = data.get('includeChineseSummary', data.get('include_chinese_summary', True))
+        if isinstance(include_chinese, str):
+            include_chinese = include_chinese.lower() in ('true', '1')
+
+        # Clean professor honorific
+        clean_prof = professor_name
+        if not clean_prof.startswith(('Prof.', 'Professor', 'Dr.')):
+            clean_prof = f"Professor {clean_prof}"
+
+        # 1. Subject Line
+        subject = f"Prospective {target_degree} Applicant ({student_name}, {nationality}) - Research Inquiry in {research_topic}"
+
+        # 2. English Body
+        body = f"""Dear {clean_prof},
+
+I hope this email finds you well and in good health.
+
+My name is {student_name}, a {nationality} student holding a strong academic background in {major}. I am writing to express my profound admiration for your team's research achievements at {university_name}, particularly your groundbreaking contributions to {research_topic}.
+
+Having studied your recent publications, I am very inspired by your laboratory's methodological rigor and innovative experimental direction. My academic background includes:
+• Degree & Major: {major}
+• Academic Standing / GPA: {gpa}
+• Primary Research Interest: {research_topic}
+
+I am preparing my application for the Chinese Government Scholarship (CSC High-Level Postgraduate Program / Type B) and {university_name} Presidential Scholarship for the upcoming admissions cycle to pursue my {target_degree}. 
+
+Given the direct alignment between my academic background and your laboratory's ongoing projects, I would be deeply honored to conduct my research under your distinguished supervision. May I respectfully inquire if you will have an opening for an international graduate student in your group?
+
+If my profile meets your expectations, I would be immensely grateful if you would consider issuing a Pre-Admission / Acceptance Letter (导师接收函) to support my scholarship application.
+
+Attached to this email, please find:
+1. My detailed Curriculum Vitae (CV)
+2. Certified Academic Transcripts & Degree Certificates
+3. A preliminary Research Proposal / Study Plan outline ({research_topic})
+4. English/Language Proficiency Certification
+
+Thank you very much for your precious time, consideration, and guidance. I would welcome the opportunity for a brief online interview via Zoom or Tencent Meeting (VooV) at your convenience.
+
+With highest respect and sincere gratitude,
+
+{student_name}
+Email: [Your Email]
+Phone / WhatsApp: [Your Phone]
+Nationality: {nationality}"""
+
+        # 3. Chinese Summary (中文学术自荐摘要)
+        chinese_summary = ""
+        if include_chinese:
+            # Extract plain surname/name for Chinese greeting
+            short_prof = clean_prof.replace('Professor', '').replace('Prof.', '').replace('Dr.', '').strip()
+            chinese_summary = f"""【导师接收函自荐摘要 / Chinese Cover Summary】
+
+尊敬的 {short_prof} 教授：
+
+您好！
+
+我叫 {student_name}，来自摩洛哥（{nationality}）。我长期关注您在 {university_name} 主持的课题组，对您在“{research_topic}”领域的杰出成果深表敬仰。
+
+我本科/硕士主修 {major} 专业，学术成绩优异（GPA: {gpa}）。我计划申请中国政府奖学金（CSC 高水平研究生项目 / B类）或 {university_name} 全额奖学金，攻读 {target_degree} 学位。
+
+冒昧致信，诚挚向您自荐！若您今年招收国际留学生，恳请您审阅我的学术背景，并考虑是否能为我提供一份初步的【导师接收意向函 / Acceptance Letter】，以支持我的奖学金申报。
+
+随信附有我的个人英文学术简历（CV）、成绩单、初步研究计划大纲及语言证书。非常感谢您在百忙之中阅读此信，祝您科研顺利，桃李芬芳！
+
+学生：{student_name}
+日期：2026年"""
+
+        # 4. Study Plan Outline (Structured 4-Phase Roadmap)
+        study_plan_outline = f"""RESEARCH PROPOSAL & STUDY PLAN OUTLINE
+Target Degree: {target_degree} | Discipline: {major}
+Candidate: {student_name} ({nationality})
+Prospective Supervisor: {clean_prof} ({university_name})
+Proposed Topic: {research_topic}
+
+I. INTRODUCTION & PROBLEM STATEMENT
+• Context: Technological challenges and current frontiers in {research_topic}.
+• Specific Motivation: Bridging international research capabilities between North Africa/Morocco and China.
+• Key Research Question: Formulating specific computational/experimental questions aligned with {university_name}'s lab.
+
+II. PHASE 1: LITERATURE REVIEW & ADVANCED FOUNDATIONS (Months 1–6)
+• Complete required core graduate coursework in {major} at {university_name}.
+• Master lab benchmark tools, high-performance computing setups, and domain-specific frameworks.
+• Conduct systematic literature synthesis to identify unexplored niche opportunities.
+
+III. PHASE 2: EXPERIMENTAL DESIGN & METHODOLOGY (Months 7–18)
+• Formulate novel algorithmic models or laboratory testbed architecture.
+• Collect empirical datasets, run baselines, and iteratively optimize pipeline parameters.
+• Publish intermediate findings in peer-reviewed international conferences (e.g., IEEE / ACM / SCI).
+
+IV. PHASE 3: ADVANCED VALIDATION & DISSERTATION COMPLETION (Months 19–30+)
+• Conduct ablation experiments, real-world field validation, or industrial transferability testing.
+• Draft, refine, and defend {target_degree} graduation dissertation under {clean_prof}'s supervision.
+• Foster bilateral international academic collaboration between Moroccan institutions and {university_name}.
+
+V. CAREER OBJECTIVES UPON GRADUATION
+• Apply doctoral/master's findings to build high-level bilateral technical partnerships and academic innovation."""
+
+        # 5. Practical Etiquette & Dispatch Tips
+        tips = [
+            "⏰ Best Dispatch Time: Send between 08:30 and 09:30 AM Beijing Time (Tuesday to Thursday) so your email lands on top of the professor's inbox as they arrive at their office.",
+            "📎 Attachment Format: Merge your CV, Transcripts, and Research Proposal into a single consolidated PDF under 5 MB named 'CV_[YourName]_[Major].pdf'. Many professors read emails on mobile or WeChat.",
+            "🎯 Subject Line Precision: Chinese professors receive dozens of spam emails daily; always specify your Name, Country, and Exact Research Topic in the subject line.",
+            "⏳ Polite Follow-Up Rule: If no response after 7 to 10 working days, send exactly one polite follow-up replying to the original email thread. If no response after that, move to your next prospective supervisor.",
+            "💬 Dual-Language Advantage: Including the concise Chinese summary at the bottom allows laboratory assistants and Chinese faculty to understand your request in under 15 seconds."
+        ]
+
+        return {
+            'subject': subject,
+            'body': body,
+            'chineseSummary': chinese_summary,
+            'studyPlanOutline': study_plan_outline,
+            'tips': tips,
+            'meta': {
+                'studentName': student_name,
+                'nationality': nationality,
+                'targetDegree': target_degree,
+                'major': major,
+                'gpa': gpa,
+                'researchTopic': research_topic,
+                'professorName': clean_prof,
+                'universityName': university_name,
+                'includeChineseSummary': include_chinese,
+            }
+        }
+

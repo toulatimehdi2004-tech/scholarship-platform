@@ -299,6 +299,27 @@ export interface ChecklistSummaryResponse {
   completed_step_ids: number[];
 }
 
+export interface GenerateProfessorEmailPayload {
+  studentName: string;
+  nationality?: string;
+  targetDegree?: string;
+  major: string;
+  gpa?: string;
+  researchTopic: string;
+  professorName: string;
+  universityName: string;
+  includeChineseSummary?: boolean;
+}
+
+export interface GeneratedProfessorEmailResponse {
+  subject: string;
+  body: string;
+  chineseSummary: string;
+  studyPlanOutline: string;
+  tips: string[];
+  meta?: Record<string, any>;
+}
+
 export interface ScholarshipDetail {
   id: number;
   title: string;
@@ -1183,6 +1204,15 @@ export async function getChecklistProgressSummary(
 ): Promise<ApiResponse<ChecklistSummaryResponse>> {
   const query = params ? "?" + new URLSearchParams(params as any).toString() : "";
   return fetchApi<ChecklistSummaryResponse>(`/checklist-progress/summary/${query}`);
+}
+
+export async function generateProfessorEmail(
+  payload: GenerateProfessorEmailPayload
+): Promise<ApiResponse<GeneratedProfessorEmailResponse>> {
+  return fetchApi<GeneratedProfessorEmailResponse>('/tools/generate-professor-email', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 // ── Universities API ───────────────────────────────────────

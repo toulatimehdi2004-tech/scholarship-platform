@@ -73,6 +73,16 @@ urlpatterns = [
     path('admin/experiences/<int:pk>/moderate/', views.admin_moderate_experience_view, name='api-admin-moderate-experience'),
     path('admin/experiences/<int:pk>/moderate', views.admin_moderate_experience_view),
 
+    # Country-Pair Checklists & Legalization Tools
+    path('checklists/', views.checklists_view, name='api-checklists'),
+    path('checklists', views.checklists_view),
+    path('checklists/toggle/', views.checklists_toggle_view, name='api-checklists-toggle'),
+    path('checklists/toggle', views.checklists_toggle_view),
+
+    # Offline Outreach Tools (Pre-Admission Letter Email Generator)
+    path('tools/generate-professor-email/', views.generate_professor_email_view, name='api-tools-generate-professor-email'),
+    path('tools/generate-professor-email', views.generate_professor_email_view),
+
     # Welcome message (Email & Twilio SMS)
     path('send-welcome-message/', views.send_welcome_message_view, name='api-send-welcome-message'),
 
