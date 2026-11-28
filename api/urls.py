@@ -18,6 +18,8 @@ router.register(r'stories', views.SuccessStoryViewSet, basename='story')
 router.register(r'reviews', views.ExperienceReviewViewSet, basename='review')
 router.register(r'city-costs', views.CityLivingCostViewSet, basename='city-cost')
 router.register(r'student-documents', views.StudentDocumentViewSet, basename='student-document')
+router.register(r'applicant-experiences', views.ApplicantExperienceViewSet, basename='applicant-experience')
+router.register(r'experiences', views.ApplicantExperienceViewSet, basename='experience')
 
 urlpatterns = [
     # Auth

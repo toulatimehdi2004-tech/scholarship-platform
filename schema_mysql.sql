@@ -378,5 +378,125 @@ LEFT JOIN `scholarships_scholarship` s ON at.`scholarship_id` = s.`id`
 WHERE sd.`expiry_date` IS NOT NULL
 HAVING audit_status != 'VALID';
 
+-- -----------------------------------------------------------------------------
+-- 8. Trust Columns on Scholarships & Crowd-sourced Applicant Experiences
+-- -----------------------------------------------------------------------------
+
+-- Alter Scholarships Table: Add Trust, Anti-Scam Official Portal & Competition Columns
+ALTER TABLE `scholarships_scholarship` 
+    ADD COLUMN IF NOT EXISTS `is_zero_fee` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Whether scholarship application has 0 application/registration fee',
+    ADD COLUMN IF NOT EXISTS `is_direct_official_link` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Whether application link points directly to government/university portal',
+    ADD COLUMN IF NOT EXISTS `official_portal_url` VARCHAR(500) NULL COMMENT 'Official portal e.g. studyinchina.csc.edu.cn or university admission portal',
+    ADD COLUMN IF NOT EXISTS `competition_level` VARCHAR(20) NOT NULL DEFAULT 'MEDIUM' COMMENT 'Admissions competitiveness: LOW, MEDIUM, HIGH';
+
+-- Create Applicant Experiences Table
+CREATE TABLE IF NOT EXISTS `applicant_experiences` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `scholarship_id` INT NOT NULL COMMENT 'Target scholarship applied for',
+    `user_id` INT NULL COMMENT 'Registered user author (null if deleted or anonymous guest)',
+    `application_year` INT NOT NULL DEFAULT 2026 COMMENT 'Admissions intake cycle year',
+    `applicant_country` VARCHAR(100) NOT NULL DEFAULT 'Morocco' COMMENT 'Home country of the applicant',
+    `major` VARCHAR(200) NOT NULL COMMENT 'Applied major or research direction',
+    `gpa_display` VARCHAR(50) NULL COMMENT 'Raw GPA string e.g. 16.5/20, 3.8/4.0, 92%',
+    `gpa_normalized_100` DECIMAL(5, 2) NULL COMMENT 'Standardized GPA on standard 0-100 scale',
+    `language_level` VARCHAR(100) NULL COMMENT 'Language test level e.g. IELTS 7.5, TOEFL 100, HSK 5',
+    `outcome` VARCHAR(20) NOT NULL DEFAULT 'ACCEPTED' COMMENT 'ACCEPTED, WAITLISTED, REJECTED',
+    `interview_questions` TEXT NULL COMMENT 'Faculty / Embassy interview questions asked',
+    `advice_tip` TEXT NULL COMMENT 'Application tips, SOP advice, supervisor outreach strategy',
+    `is_anonymous` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 = mask student name/username in public feeds',
+    `moderation_status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING, APPROVED, REJECTED',
+    `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    CONSTRAINT `fk_ae_scholarship` FOREIGN KEY (`scholarship_id`) REFERENCES `scholarships_scholarship` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_ae_user` FOREIGN KEY (`user_id`) REFERENCES `auth_user` (`id`) ON DELETE SET NULL,
+    INDEX `idx_ae_scholarship_mod` (`scholarship_id`, `moderation_status`),
+    INDEX `idx_ae_outcome_mod` (`outcome`, `moderation_status`),
+    INDEX `idx_ae_country` (`applicant_country`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Sample Seed Experiences from Moroccan Candidates (Tsinghua, Zhejiang, BLCU)
+INSERT INTO `applicant_experiences` (
+    `scholarship_id`, `user_id`, `application_year`, `applicant_country`, `major`, 
+    `gpa_display`, `gpa_normalized_100`, `language_level`, `outcome`, 
+    `interview_questions`, 
+    `advice_tip`, 
+    `is_anonymous`, `moderation_status`
+)
+SELECT 
+    s.`id`, 
+    1, 
+    2025, 
+    'Morocco', 
+    'Computer Science & Artificial Intelligence', 
+    '16.8/20 (Mention Très Bien)', 
+    84.00, 
+    'IELTS 7.5 & HSK 3', 
+    'ACCEPTED', 
+    '1. Explain your undergraduate capstone project in computer vision.\n2. Why study in China rather than France or Canada?\n3. How do you plan to handle research publications in your first 2 years?\n4. Can you adapt to an international laboratory environment?', 
+    'Contact prospective supervisors early (October-November) with a tailored 2-page research proposal and CV. Getting a pre-admission letter makes CSC Type B almost guaranteed! Ensure your police certificate is issued within 3 months of deadline.', 
+    1, 
+    'APPROVED'
+FROM `scholarships_scholarship` s
+WHERE s.`is_active` = 1
+ORDER BY s.`id` ASC
+LIMIT 1;
+
+INSERT INTO `applicant_experiences` (
+    `scholarship_id`, `user_id`, `application_year`, `applicant_country`, `major`, 
+    `gpa_display`, `gpa_normalized_100`, `language_level`, `outcome`, 
+    `interview_questions`, 
+    `advice_tip`, 
+    `is_anonymous`, `moderation_status`
+)
+SELECT 
+    s.`id`, 
+    1, 
+    2025, 
+    'Morocco', 
+    'International Business & Trade', 
+    '14.5/20 (Bien)', 
+    72.50, 
+    'Duolingo 125 & HSK 4', 
+    'ACCEPTED', 
+    '1. What are the key trade dynamics between Morocco, Africa, and China under the Belt and Road Initiative?\n2. What will you do if your scholarship covers tuition and dorm but provides no flight ticket?', 
+    'Highlight intercultural adaptability and trilingual capability (Arabic, French, English). Emphasize how your background bridges bilateral commerce between North Africa and China.', 
+    0, 
+    'APPROVED'
+FROM `scholarships_scholarship` s
+WHERE s.`is_active` = 1
+ORDER BY s.`id` DESC
+LIMIT 1;
+
+-- -----------------------------------------------------------------------------
+-- Analytical Queries: Transparency & Crowd-sourced Admission Insights
+-- -----------------------------------------------------------------------------
+
+-- Query 1: Zero-Fee Trust Watchdog - Direct Official Scholarships Filter
+SELECT 
+    s.`id`,
+    s.`title`,
+    s.`is_zero_fee`,
+    s.`competition_level`,
+    s.`official_portal_url`,
+    s.`application_fee`,
+    s.`monthly_stipend`,
+    s.`stipend_currency`
+FROM `scholarships_scholarship` s
+WHERE s.`is_active` = 1 AND s.`is_zero_fee` = 1
+ORDER BY s.`competition_level` ASC, s.`monthly_stipend` DESC;
+
+-- Query 2: Crowd-sourced Admission Benchmarks (Average Normalized GPA & Outcome by Scholarship)
+SELECT 
+    s.`title` AS scholarship_title,
+    ae.`applicant_country`,
+    COUNT(ae.`id`) AS total_reports,
+    SUM(CASE WHEN ae.`outcome` = 'ACCEPTED' THEN 1 ELSE 0 END) AS admitted_count,
+    ROUND(AVG(ae.`gpa_normalized_100`), 2) AS avg_admitted_gpa_normalized_100,
+    GROUP_CONCAT(DISTINCT ae.`language_level` SEPARATOR ' | ') AS typical_languages
+FROM `applicant_experiences` ae
+JOIN `scholarships_scholarship` s ON ae.`scholarship_id` = s.`id`
+WHERE ae.`moderation_status` = 'APPROVED'
+GROUP BY s.`title`, ae.`applicant_country`;
+
 SET FOREIGN_KEY_CHECKS = 1;
 

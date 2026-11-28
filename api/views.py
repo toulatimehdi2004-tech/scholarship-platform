@@ -77,7 +77,7 @@ def send_resilient_email(subject, plain_message, recipient_list, html_message=No
     return False, "failed"
 
 from students.models import Student, StudentProfile, EmailVerification, SuccessStory, ExperienceReview
-from scholarships.models import University, Scholarship, CityLivingCost
+from scholarships.models import University, Scholarship, CityLivingCost, ApplicantExperience
 from scholarships.services import GpaConversionService, EligibilityService, CostCalculatorService
 from documents.models import Document, StudentDocument, DocumentExpiryAlert
 from documents.timezone_utils import DeadlineTimezoneUtil
@@ -98,6 +98,7 @@ from .serializers import (
     ServiceOrderSerializer, SuccessStorySerializer,
     ExperienceReviewSerializer, CityLivingCostSerializer,
     StudentDocumentSerializer, DocumentExpiryAlertSerializer,
+    ApplicantExperienceSerializer,
 )
 
 
@@ -576,7 +577,36 @@ class ScholarshipViewSet(viewsets.ReadOnlyModelViewSet):
         if university:
             qs = qs.filter(university_id=university)
 
+        is_zero_fee = params.get('is_zero_fee')
+        if is_zero_fee is not None:
+            if is_zero_fee.lower() in ('true', '1'):
+                qs = qs.filter(is_zero_fee=True)
+            elif is_zero_fee.lower() in ('false', '0'):
+                qs = qs.filter(is_zero_fee=False)
+
+        competition_level = params.get('competition_level')
+        if competition_level:
+            qs = qs.filter(competition_level__iexact=competition_level)
+
+        is_direct_official_link = params.get('is_direct_official_link')
+        if is_direct_official_link is not None:
+            if is_direct_official_link.lower() in ('true', '1'):
+                qs = qs.filter(is_direct_official_link=True)
+            elif is_direct_official_link.lower() in ('false', '0'):
+                qs = qs.filter(is_direct_official_link=False)
+
         return qs.order_by('-is_featured', '-created_at').distinct()
+
+    @action(detail=True, methods=['get'], url_path='experiences', permission_classes=[AllowAny])
+    def experiences(self, request, pk=None):
+        """
+        GET /api/scholarships/{id}/experiences/
+        List approved applicant admission experiences for this scholarship.
+        """
+        scholarship = self.get_object()
+        experiences = scholarship.applicant_experiences.filter(moderation_status='APPROVED').order_by('-created_at')
+        serializer = ApplicantExperienceSerializer(experiences, many=True)
+        return Response(serializer.data)
 
     @action(detail=True, methods=['get'], url_path='eligibility', permission_classes=[AllowAny])
     def eligibility(self, request, pk=None):
@@ -1591,6 +1621,50 @@ class ExperienceReviewViewSet(viewsets.ModelViewSet):
         elif 'name' in serializer.validated_data:
             name = serializer.validated_data['name']
         serializer.save(user=user, name=name or 'Candidate Scholar')
+
+
+class ApplicantExperienceViewSet(viewsets.ModelViewSet):
+    """
+    CRUD /api/applicant-experiences/
+    Crowd-sourced admissions experiences, interview questions, GPA/test profiles and tips.
+    GET  /api/applicant-experiences/          - List published experiences (filter by scholarship, outcome, country, year)
+    POST /api/applicant-experiences/          - Submit an experience (auto-approved for staff, pending moderation for students)
+    GET  /api/applicant-experiences/{id}/     - Retrieve details
+    """
+    serializer_class = ApplicantExperienceSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        qs = ApplicantExperience.objects.select_related('scholarship', 'scholarship__university', 'user')
+        user = self.request.user
+        if not (user and user.is_staff):
+            if user and user.is_authenticated:
+                qs = qs.filter(Q(moderation_status='APPROVED') | Q(user=user))
+            else:
+                qs = qs.filter(moderation_status='APPROVED')
+
+        scholarship_id = self.request.query_params.get('scholarship')
+        if scholarship_id:
+            qs = qs.filter(scholarship_id=scholarship_id)
+
+        outcome = self.request.query_params.get('outcome')
+        if outcome:
+            qs = qs.filter(outcome=outcome)
+
+        country = self.request.query_params.get('applicant_country') or self.request.query_params.get('country')
+        if country:
+            qs = qs.filter(applicant_country__icontains=country)
+
+        year = self.request.query_params.get('application_year') or self.request.query_params.get('year')
+        if year:
+            qs = qs.filter(application_year=year)
+
+        return qs.order_by('-created_at')
+
+    def perform_create(self, serializer):
+        user = self.request.user if self.request.user.is_authenticated else None
+        status = 'APPROVED' if (user and user.is_staff) else 'PENDING'
+        serializer.save(user=user, moderation_status=status)
 
 
 # ── Service Provider Banking & Pickup Endpoints ─────────────

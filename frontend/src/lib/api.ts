@@ -88,6 +88,10 @@ export interface Scholarship {
   eligible_countries?: string[];
   excluded_countries?: string[];
   application_fee?: string | number | null;
+  is_zero_fee?: boolean;
+  is_direct_official_link?: boolean;
+  official_portal_url?: string | null;
+  competition_level?: 'LOW' | 'MEDIUM' | 'HIGH';
   covers_tuition?: boolean;
   covers_dorm?: boolean;
   covers_flight?: boolean;
@@ -181,6 +185,45 @@ export interface CostBreakdownResult {
   };
 }
 
+export interface ApplicantExperience {
+  id: number;
+  scholarship: number;
+  scholarship_title?: string;
+  university_name?: string;
+  university_city?: string;
+  user?: number | null;
+  author_display?: string;
+  application_year: number;
+  applicant_country: string;
+  major: string;
+  gpa_display?: string | null;
+  gpa_normalized_100?: number | string | null;
+  language_level?: string | null;
+  outcome: 'ACCEPTED' | 'WAITLISTED' | 'REJECTED';
+  outcome_display?: string;
+  interview_questions?: string | null;
+  advice_tip?: string | null;
+  is_anonymous: boolean;
+  moderation_status?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  moderation_status_display?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SubmitApplicantExperiencePayload {
+  scholarship: number;
+  application_year?: number;
+  applicant_country?: string;
+  major: string;
+  gpa_display?: string;
+  gpa_normalized_100?: number;
+  language_level?: string;
+  outcome: 'ACCEPTED' | 'WAITLISTED' | 'REJECTED';
+  interview_questions?: string;
+  advice_tip?: string;
+  is_anonymous?: boolean;
+}
+
 export interface ScholarshipDetail {
   id: number;
   title: string;
@@ -209,6 +252,10 @@ export interface ScholarshipDetail {
   minimum_gpa: number;
   required_fields_of_study: string;
   application_fee: string;
+  is_zero_fee?: boolean;
+  is_direct_official_link?: boolean;
+  official_portal_url?: string | null;
+  competition_level?: 'LOW' | 'MEDIUM' | 'HIGH';
   covers_tuition?: boolean;
   covers_dorm?: boolean;
   covers_flight?: boolean;
@@ -975,6 +1022,28 @@ export async function getScholarshipCostBreakdown(
   }
   const query = queryParts.length > 0 ? "?" + queryParts.join("&") : "";
   return fetchApi<CostBreakdownResult>(`/scholarships/${id}/cost-breakdown/${query}`);
+}
+
+export async function getScholarshipExperiences(
+  scholarshipId: number
+): Promise<ApiResponse<ApplicantExperience[]>> {
+  return fetchApi<ApplicantExperience[]>(`/scholarships/${scholarshipId}/experiences/`);
+}
+
+export async function getApplicantExperiences(
+  params?: Record<string, any>
+): Promise<ApiResponse<ApplicantExperience[]>> {
+  const query = params ? "?" + new URLSearchParams(params).toString() : "";
+  return fetchApi<ApplicantExperience[]>(`/applicant-experiences/${query}`);
+}
+
+export async function submitApplicantExperience(
+  data: SubmitApplicantExperiencePayload
+): Promise<ApiResponse<ApplicantExperience>> {
+  return fetchApi<ApplicantExperience>('/applicant-experiences/', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
 }
 
 // ── Universities API ───────────────────────────────────────

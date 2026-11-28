@@ -124,6 +124,18 @@ class Scholarship(models.Model):
     
     # Application details
     application_fee = models.DecimalField(max_digits=8, decimal_places=2, default=0, help_text="Official application / registration fee")
+    is_zero_fee = models.BooleanField(default=False, help_text="Whether applying is completely free of charge (0 application fee)")
+    is_direct_official_link = models.BooleanField(default=True, help_text="Whether link leads directly to official university/CSC system")
+    official_portal_url = models.URLField(max_length=500, blank=True, null=True, help_text="Direct link to official admission/government portal")
+    COMPETITION_CHOICES = [
+        ('LOW', 'Low Competition'),
+        ('MEDIUM', 'Medium Competition'),
+        ('HIGH', 'High / Fierce Competition'),
+    ]
+    competition_level = models.CharField(
+        max_length=20, choices=COMPETITION_CHOICES, default='MEDIUM',
+        help_text="Competition level rating: LOW, MEDIUM, or HIGH"
+    )
     covers_tuition = models.BooleanField(default=True, help_text="Whether tuition is 100% covered")
     covers_dorm = models.BooleanField(default=True, help_text="Whether free on-campus dormitory accommodation is provided")
     covers_flight = models.BooleanField(default=False, help_text="Whether round-trip international airfare is covered")
@@ -232,3 +244,60 @@ class CityLivingCost(models.Model):
     def total_monthly_offcampus(self):
         """Total monthly living expense when renting an off-campus apartment."""
         return (self.monthly_offcampus_rent or 0) + (self.monthly_food_transport or 0)
+
+
+class ApplicantExperience(models.Model):
+    """
+    Applicant Admissions & Scholarship Experience:
+    Real crowd-sourced application experiences, interview questions, GPA/language profiles,
+    and advice from admitted, waitlisted, and rejected candidates.
+    """
+    OUTCOME_CHOICES = [
+        ('ACCEPTED', 'Accepted (Won Scholarship 🏆)'),
+        ('WAITLISTED', 'Waitlisted'),
+        ('REJECTED', 'Not Selected / Rejected'),
+    ]
+
+    MODERATION_CHOICES = [
+        ('PENDING', 'Pending Moderation'),
+        ('APPROVED', 'Approved & Published'),
+        ('REJECTED', 'Rejected'),
+    ]
+
+    scholarship = models.ForeignKey(
+        Scholarship, on_delete=models.CASCADE, related_name='applicant_experiences',
+        help_text="Target scholarship applied for"
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='shared_experiences',
+        help_text="Registered user who shared this experience"
+    )
+    application_year = models.PositiveIntegerField(default=2026, help_text="Admissions intake cycle year e.g. 2025, 2026")
+    applicant_country = models.CharField(max_length=100, default='Morocco', help_text="Home country of the applicant e.g. Morocco, Algeria")
+    major = models.CharField(max_length=200, help_text="Field of study or applied major e.g. Computer Science, AI, International Trade")
+    gpa_display = models.CharField(max_length=50, blank=True, null=True, help_text="GPA as entered e.g. 16.5/20, 3.8/4.0, 92%")
+    gpa_normalized_100 = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True, help_text="Standardized GPA on 0-100 scale")
+    language_level = models.CharField(max_length=100, blank=True, null=True, help_text="Language proficiency e.g. IELTS 7.5, TOEFL 100, HSK 5")
+    outcome = models.CharField(max_length=20, choices=OUTCOME_CHOICES, default='ACCEPTED')
+    interview_questions = models.TextField(blank=True, null=True, help_text="Questions asked during faculty or embassy interview")
+    advice_tip = models.TextField(blank=True, null=True, help_text="Key advice, dos and don'ts for future applicants")
+    is_anonymous = models.BooleanField(default=True, help_text="Whether applicant's username/identity is kept anonymous")
+    moderation_status = models.CharField(max_length=20, choices=MODERATION_CHOICES, default='PENDING', db_index=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'applicant_experiences'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['scholarship', 'moderation_status']),
+            models.Index(fields=['outcome', 'moderation_status']),
+            models.Index(fields=['applicant_country']),
+        ]
+        verbose_name = 'Applicant Experience'
+        verbose_name_plural = 'Applicant Experiences'
+
+    def __str__(self):
+        anon_str = "Anonymous" if self.is_anonymous else (self.user.username if self.user else "Applicant")
+        return f"{anon_str} ({self.applicant_country}) - {self.scholarship.title} [{self.outcome}]"
+

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import University, Scholarship, CityLivingCost, AdmissionAnnouncement
+from .models import University, Scholarship, CityLivingCost, AdmissionAnnouncement, ApplicantExperience
 
 class UniversityAdmin(admin.ModelAdmin):
     list_display = ('name', 'country', 'city', 'is_verified', 'created_at')
@@ -8,8 +8,8 @@ class UniversityAdmin(admin.ModelAdmin):
     readonly_fields = ('created_at',)
 
 class ScholarshipAdmin(admin.ModelAdmin):
-    list_display = ('title', 'university', 'type', 'level', 'covers_tuition', 'covers_dorm', 'monthly_stipend', 'application_deadline', 'is_active', 'is_featured')
-    list_filter = ('type', 'level', 'covers_tuition', 'covers_dorm', 'covers_flight', 'is_active', 'is_featured', 'university')
+    list_display = ('title', 'university', 'type', 'level', 'is_zero_fee', 'competition_level', 'covers_tuition', 'covers_dorm', 'monthly_stipend', 'application_deadline', 'is_active', 'is_featured')
+    list_filter = ('type', 'level', 'is_zero_fee', 'competition_level', 'covers_tuition', 'covers_dorm', 'covers_flight', 'is_active', 'is_featured', 'university')
     search_fields = ('title', 'university__name', 'description')
     readonly_fields = ('view_count', 'created_at', 'updated_at')
    # filter_horizontal = ('required_fields_of_study',)
@@ -17,6 +17,12 @@ class ScholarshipAdmin(admin.ModelAdmin):
     fieldsets = (
         ('Basic Information', {
             'fields': ('title', 'university', 'description', 'type', 'level')
+        }),
+        ('Trust, Official Portals & Competition', {
+            'fields': (
+                'is_zero_fee', 'is_direct_official_link',
+                'official_portal_url', 'competition_level'
+            )
         }),
         ('Financial Details & Coverage', {
             'fields': (
@@ -61,6 +67,13 @@ class CityLivingCostAdmin(admin.ModelAdmin):
     search_fields = ('city_name', 'country')
     ordering = ('country', 'city_name')
 
+class ApplicantExperienceAdmin(admin.ModelAdmin):
+    list_display = ('scholarship', 'applicant_country', 'major', 'outcome', 'gpa_display', 'application_year', 'moderation_status', 'is_anonymous', 'created_at')
+    list_filter = ('outcome', 'moderation_status', 'application_year', 'applicant_country')
+    search_fields = ('scholarship__title', 'major', 'applicant_country', 'advice_tip', 'interview_questions')
+    readonly_fields = ('created_at', 'updated_at')
+
 admin.site.register(University, UniversityAdmin)
 admin.site.register(Scholarship, ScholarshipAdmin)
 admin.site.register(CityLivingCost, CityLivingCostAdmin)
+admin.site.register(ApplicantExperience, ApplicantExperienceAdmin)

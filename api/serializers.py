@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from students.models import Student, StudentProfile, SuccessStory, ExperienceReview
-from scholarships.models import University, Scholarship, CampusLandmark, AdmissionAnnouncement, CityLivingCost
+from scholarships.models import University, Scholarship, CampusLandmark, AdmissionAnnouncement, CityLivingCost, ApplicantExperience
 from ai_assistant.models import (
     AIConversation, ApplicationTracker, ScholarshipMatch, AISuggestion
 )
@@ -143,7 +143,8 @@ class ScholarshipListSerializer(serializers.ModelSerializer):
             'is_featured', 'created_at', 'duration', 'total_seats', 'seats_filled',
             'target_degree', 'max_age', 'min_gpa_100', 'min_english_score', 'min_hsk_level',
             'eligible_countries', 'excluded_countries',
-            'application_fee', 'covers_tuition', 'covers_dorm', 'covers_flight', 'covers_insurance',
+            'application_fee', 'is_zero_fee', 'is_direct_official_link', 'official_portal_url', 'competition_level',
+            'covers_tuition', 'covers_dorm', 'covers_flight', 'covers_insurance',
             'monthly_stipend', 'stipend_currency', 'estimated_visa_medical_docs_cost',
         ]
 
@@ -165,7 +166,8 @@ class ScholarshipDetailSerializer(serializers.ModelSerializer):
             'target_degree', 'max_age', 'min_gpa_100', 'min_english_score', 'min_hsk_level',
             'eligible_countries', 'excluded_countries',
             'minimum_gpa', 'required_fields_of_study',
-            'application_fee', 'covers_tuition', 'covers_dorm', 'covers_flight', 'covers_insurance',
+            'application_fee', 'is_zero_fee', 'is_direct_official_link', 'official_portal_url', 'competition_level',
+            'covers_tuition', 'covers_dorm', 'covers_flight', 'covers_insurance',
             'monthly_stipend', 'stipend_currency', 'estimated_visa_medical_docs_cost',
             'application_link', 'required_documents',
             'application_instructions',
@@ -520,3 +522,31 @@ class ExperienceReviewSerializer(serializers.ModelSerializer):
         if obj.user:
             return obj.user.get_full_name() or obj.user.username
         return obj.name or 'ScholarChina Scholar'
+
+
+class ApplicantExperienceSerializer(serializers.ModelSerializer):
+    scholarship_title = serializers.CharField(source='scholarship.title', read_only=True)
+    university_name = serializers.CharField(source='scholarship.university.name', read_only=True)
+    university_city = serializers.CharField(source='scholarship.university.city', read_only=True)
+    author_display = serializers.SerializerMethodField()
+    outcome_display = serializers.CharField(source='get_outcome_display', read_only=True)
+    moderation_status_display = serializers.CharField(source='get_moderation_status_display', read_only=True)
+
+    class Meta:
+        model = ApplicantExperience
+        fields = [
+            'id', 'scholarship', 'scholarship_title', 'university_name', 'university_city',
+            'user', 'author_display', 'application_year', 'applicant_country',
+            'major', 'gpa_display', 'gpa_normalized_100', 'language_level',
+            'outcome', 'outcome_display', 'interview_questions', 'advice_tip',
+            'is_anonymous', 'moderation_status', 'moderation_status_display',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['moderation_status', 'created_at', 'updated_at']
+
+    def get_author_display(self, obj):
+        if obj.is_anonymous:
+            return f"Anonymous ({obj.applicant_country})"
+        if obj.user:
+            return obj.user.first_name or obj.user.username
+        return f"Applicant ({obj.applicant_country})"
