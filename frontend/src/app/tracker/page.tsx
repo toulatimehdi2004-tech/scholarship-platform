@@ -33,6 +33,7 @@ import {
   Copy,
   RotateCcw,
   Calendar,
+  Mail,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -55,6 +56,7 @@ import {
   type TrackerResponse,
 } from "@/lib/api";
 import { DeadlineTimezoneUtil } from "@/lib/DeadlineTimezoneUtil";
+import TrackedScholarshipLegalizationChecklist from "@/components/TrackedScholarshipLegalizationChecklist";
 
 
 type StageKey = "wishlist" | "preparing_docs" | "submitted" | "interview" | "accepted" | "rejected";
@@ -979,6 +981,26 @@ export default function ApplicationTrackerPage() {
                               )}
                             </div>
                           )}
+
+                          {/* Step-by-Step Legalization Checklist (From My Country -> Target Country) */}
+                          <div className="mb-3">
+                            <TrackedScholarshipLegalizationChecklist
+                              scholarshipId={app.scholarship.id}
+                              scholarshipTitle={app.scholarship.title}
+                              destinationCountry="China"
+                              defaultOriginCountry="Morocco"
+                              compact={true}
+                            />
+                            <div className="mt-2 text-right">
+                              <Link
+                                href="/professor-email"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan hover:text-cyan-300 transition-colors"
+                              >
+                                <Mail className="w-3 h-3" />
+                                <span>Besoin d&apos;une lettre d&apos;acceptation ? Ouvrir Email Professeur Helper ➔</span>
+                              </Link>
+                            </div>
+                          </div>
 
                           {/* Portal ID / Note Snippet */}
                           {app.portal_application_id && (

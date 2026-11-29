@@ -27,6 +27,7 @@ import {
   Clock,
   Crown,
   FileText,
+  Mail,
 } from "lucide-react";
 import Logo from "@/components/Logo";
 import { useLang } from "@/lib/i18n";
@@ -44,6 +45,7 @@ export type SidebarActiveTab =
   | "flights"
   | "saved"
   | "documents"
+  | "professor-email"
   | "medical"
   | "morocco"
   | "messages"
@@ -191,6 +193,13 @@ export default function StudentSidebar({ activeTab = "home" }: StudentSidebarPro
       href: "/documents",
       label: lang === "ar" ? "الوثائق والشروط" : "Documents",
       icon: FileCheck,
+    },
+    {
+      id: "professor-email",
+      href: "/professor-email",
+      label: lang === "ar" ? "مساعد إيميل المشرف" : "Email Prof & Plan",
+      icon: Mail,
+      badge: "AI",
     },
     {
       id: "messages",

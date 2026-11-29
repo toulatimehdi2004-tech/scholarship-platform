@@ -47,6 +47,7 @@ const navKeys: { href: string; key: string; badge?: string; customLabel?: string
   { href: "/morocco-guide", key: "nav.morocco", customLabel: "Guide Maroc" },
   { href: "/csca", key: "nav.csca", badge: "NEW" },
   { href: "/tracker", key: "nav.tracker" },
+  { href: "/professor-email", key: "nav.professorEmail", customLabel: "✉️ Email Prof", badge: "AI" },
   { href: "/ai-chat", key: "nav.aiChat" },
 ];
 
