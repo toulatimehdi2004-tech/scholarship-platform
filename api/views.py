@@ -4,12 +4,14 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.core.mail import send_mail, EmailMultiAlternatives, get_connection
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import viewsets, status, generics
 from rest_framework.decorators import api_view, permission_classes, action
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import IsAuthenticated, AllowAny, IsAdminUser
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.authtoken.models import Token
@@ -224,17 +226,21 @@ class RegisterView(generics.CreateAPIView):
         ser.is_valid(raise_exception=True)
         user = ser.save()
 
-        # Mark user staff if registering as official university partner
-        if role == 'university':
-            user.is_staff = True
-            user.save(update_fields=['is_staff'])
+        # Institutional staff privileges are never self-granted at registration.
+        is_university_request = (role == 'university')
+        effective_role = 'university_pending' if is_university_request else 'student'
 
         token, _ = Token.objects.get_or_create(user=user)
         return Response({
             'user': UserSerializer(user).data,
             'token': token.key,
-            'role': role,
-            'message': 'Account created successfully.',
+            'role': effective_role,
+            'pending_verification': is_university_request,
+            'message': (
+                'Account created. University institutional access is pending admin verification.'
+                if is_university_request
+                else 'Account created successfully.'
+            ),
         }, status=status.HTTP_201_CREATED)
 
 
@@ -882,12 +888,16 @@ def scholarship_cost_breakdown_view(request, pk):
 
 class UniversityViewSet(viewsets.ModelViewSet):
     """
-    GET   /api/universities/           – list
-    GET   /api/universities/{id}/      – detail
-    PATCH /api/universities/{id}/      – update school information
+    GET   /api/universities/           – list (public)
+    GET   /api/universities/{id}/      – detail (public)
+    POST/PUT/PATCH/DELETE              – admin/staff only
     """
-    permission_classes = [AllowAny]
     queryset = University.objects.all()
+
+    def get_permissions(self):
+        if self.action in ['list', 'retrieve']:
+            return [AllowAny()]
+        return [IsAdminUser()]
 
     def get_serializer_class(self):
         if self.action in ['retrieve', 'update', 'partial_update']:
@@ -923,23 +933,43 @@ class CityLivingCostViewSet(viewsets.ReadOnlyModelViewSet):
 class ApplicationTrackerViewSet(viewsets.ModelViewSet):
     """
     CRUD /api/applications/
-    Supports query parameters:
+    Authenticated students manage only their own application records.
+    Staff users may additionally query:
       ?university=<id>   – get all applications for a specific university
       ?all=true          – get all applications across platform (admissions officer view)
     """
     serializer_class = ApplicationTrackerSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = ApplicationTracker.objects.all().select_related('scholarship', 'scholarship__university', 'student')
-        uni_id = self.request.query_params.get('university')
-        if uni_id:
-            return qs.filter(scholarship__university_id=uni_id)
-        if self.request.query_params.get('all') == 'true':
-            return qs
-        if self.request.user.is_authenticated:
-            return qs.filter(student=self.request.user)
-        return qs
+        user = self.request.user
+        qs = ApplicationTracker.objects.select_related(
+            'scholarship', 'scholarship__university', 'student'
+        )
+        if user.is_staff:
+            uni_id = self.request.query_params.get('university')
+            if uni_id:
+                return qs.filter(scholarship__university_id=uni_id)
+            if self.request.query_params.get('all') == 'true':
+                return qs
+        return qs.filter(student=user)
+
+    def perform_create(self, serializer):
+        scholarship = serializer.validated_data.get('scholarship')
+        if ApplicationTracker.objects.filter(
+            student=self.request.user,
+            scholarship=scholarship,
+        ).exists():
+            raise ValidationError(
+                {'scholarship': 'You are already tracking this scholarship.'}
+            )
+        try:
+            with transaction.atomic():
+                serializer.save(student=self.request.user)
+        except IntegrityError:
+            raise ValidationError(
+                {'scholarship': 'You are already tracking this scholarship.'}
+            )
 
 
 # ── Service Provider Orders Desk ─────────────────────────────
