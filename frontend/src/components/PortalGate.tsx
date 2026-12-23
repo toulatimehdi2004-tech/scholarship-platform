@@ -47,24 +47,23 @@ export default function PortalGate({ navbar, children, footer }: PortalGateProps
     setMounted(true);
   }, [pathname]);
 
-  if (!mounted) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#050e09]">
-        <div className="w-10 h-10 border-4 border-blue-500/30 border-t-blue-400 rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  // The Root page `/` is ALWAYS "Who Are You?" Portal Chooser
+  // The Root page `/` renders the dedicated SaaS Landing Page cleanly
   if (pathname === "/") {
     return (
       <>
         <main>{children}</main>
         <MandatoryChoiceGateModal />
-        <LiveCommunicationWidget />
         <NotificationToastContainer />
         <PhoneWelcomeToast />
       </>
+    );
+  }
+
+  if (!mounted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#0a0c12]">
+        <div className="w-10 h-10 border-4 border-indigo-500/30 border-t-indigo-400 rounded-full animate-spin" />
+      </div>
     );
   }
 

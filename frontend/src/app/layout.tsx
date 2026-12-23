@@ -10,17 +10,23 @@ import { LanguageProvider } from "@/lib/i18n";
 import { ApplicationModeProvider } from "@/lib/ApplicationModeContext";
 
 export const metadata: Metadata = {
-  title: "ScholarChina — Chinese University Scholarships & 3D Campus Tours",
+  title: "ScholarChina — Your scholarship in China, without the stress.",
   description:
-    "ScholarChina: Official gateway to CSC full scholarships, 100+ prestigious Chinese university campuses in 3D VR, document checklists, and application pipeline tracking.",
+    "Pick 3 Chinese universities. Your advisor prepares, translates and submits your file — and you watch every step move in your live tracker with official scholarship sources.",
 };
 
 export default function RootLayout({
   children,
 }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="dark h-full" suppressHydrationWarning>
+    <html lang="en" className="dark h-full" data-sc-theme="dark" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -34,7 +40,11 @@ export default function RootLayout({
                   document.documentElement.dir = 'ltr';
                 }
 
-                // Enforce Dark Mode as the Default Theme
+                // Landing page scoped theme (defaults to dark, persists light/dark)
+                var scTheme = localStorage.getItem('sc-theme');
+                document.documentElement.setAttribute('data-sc-theme', scTheme === 'light' ? 'light' : 'dark');
+
+                // Enforce Dark Mode as the Default Theme for inner app
                 var t = localStorage.getItem('theme');
                 if (!t || t === 'light') {
                   localStorage.setItem('theme', 'dark');
@@ -43,6 +53,7 @@ export default function RootLayout({
                 document.documentElement.classList.remove('light');
               } catch(e) {
                 document.documentElement.classList.add('dark');
+                document.documentElement.setAttribute('data-sc-theme', 'dark');
               }
             `,
           }}
