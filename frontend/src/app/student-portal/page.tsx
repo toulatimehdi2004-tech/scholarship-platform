@@ -37,6 +37,7 @@ import Logo from "@/components/Logo";
 import StudentSidebar from "@/components/StudentSidebar";
 import NotificationCenterDropdown from "@/components/NotificationCenterDropdown";
 import MyDocumentVaultSection from "@/components/MyDocumentVaultSection";
+import UniversityLogo from "@/components/UniversityLogo";
 import { useApplicationMode } from "@/lib/ApplicationModeContext";
 import { getToken, getCurrentUser, clearToken, type User } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -446,11 +447,11 @@ export default function StudentPortalPage() {
                     {/* University Logo & Info Header */}
                     <div className="p-3.5 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={`w-9 h-9 rounded-full ${item.logoBg} flex items-center justify-center text-white font-bold text-xs flex-shrink-0 shadow-sm`}
-                        >
-                          {item.university.charAt(0)}
-                        </div>
+                        <UniversityLogo
+                          name={item.university}
+                          size={38}
+                          rounded="full"
+                        />
                         <div className="min-w-0">
                           <h4 className="text-xs font-bold text-white truncate group-hover:text-cyan transition-colors">
                             {item.university}

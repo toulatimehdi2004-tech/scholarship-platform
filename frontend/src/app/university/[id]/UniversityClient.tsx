@@ -22,6 +22,7 @@ import SmartBack from "@/components/SmartBack";
 import { fetchApi, type Scholarship, getToken } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { getUniversityCoverImage } from "@/lib/campusImages";
+import UniversityLogo from "@/components/UniversityLogo";
 import ContactInformationCard from "@/components/ContactInformationCard";
 import StudentSidebar from "@/components/StudentSidebar";
 import { REAL_UNIVERSITIES } from "@/data/universitiesData";
@@ -224,9 +225,13 @@ export default function UniversityClient() {
 
           <div className="p-6 sm:p-8 -mt-10 relative z-10">
             <div className="flex flex-col sm:flex-row items-start gap-5">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-cyan to-purple flex items-center justify-center flex-shrink-0 shadow-xl border-2 border-white/20">
-                <GraduationCap className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
-              </div>
+              <UniversityLogo
+                id={university.id}
+                name={university.name}
+                size={76}
+                rounded="2xl"
+                className="shadow-xl ring-2 ring-white/25"
+              />
             <div className="flex-1">
               <div className="flex items-center gap-3 mb-2">
                 <h1 className="text-2xl sm:text-3xl font-bold text-text-primary">

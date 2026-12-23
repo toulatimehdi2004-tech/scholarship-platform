@@ -56,6 +56,7 @@ import ScholarshipMatchBadge from "@/components/ScholarshipMatchBadge";
 import ScholarshipDualDeadlineBadge from "@/components/ScholarshipDualDeadlineBadge";
 
 import AcademicProfileBanner from "@/components/AcademicProfileBanner";
+import UniversityLogo from "@/components/UniversityLogo";
 
 const FREE_TRIAL_LIMIT = 4;
 
@@ -1161,15 +1162,15 @@ export default function ScholarshipsPage() {
                         onClick={() => selectUni(uni.id)}
                         className="rounded-2xl bg-[#0d1527]/80 hover:bg-[#111c33]/90 border border-white/10 hover:border-cyan/50 hover:shadow-2xl hover:shadow-cyan/10 transition-all duration-300 group flex flex-col cursor-pointer overflow-hidden relative"
                       >
-                        {/* Top Row: Avatar Initial, University Name, City, Heart Favorite */}
+                        {/* Top Row: Official University Logo, Name, City, Heart Favorite */}
                         <div className="p-4 pb-3 flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
-                            {/* Dual-Gradient Initial Badge */}
-                            <div
-                              className={`w-9 h-9 rounded-full bg-gradient-to-tr ${avatar.bg} flex items-center justify-center text-white font-black text-sm flex-shrink-0 shadow-md`}
-                            >
-                              {avatar.letter}
-                            </div>
+                            <UniversityLogo
+                              id={uni.id}
+                              name={uni.name}
+                              size={38}
+                              rounded="full"
+                            />
                             <div className="min-w-0">
                               <h3 className="text-sm font-bold text-white group-hover:text-cyan transition-colors truncate leading-tight">
                                 {uni.name}
@@ -1373,17 +1374,13 @@ export default function ScholarshipsPage() {
                   <div className="rounded-3xl bg-gradient-to-r from-[#0c1a33]/90 via-[#101f3d]/80 to-[#0c1527]/90 border border-white/10 p-5 sm:p-7 relative overflow-hidden shadow-2xl backdrop-blur-xl">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
                       <div className="flex items-center gap-4">
-                        {/* Avatar */}
-                        {(() => {
-                          const av = getUniversityAvatarColor(selectedUniEntry.name);
-                          return (
-                            <div
-                              className={`w-14 h-14 rounded-2xl bg-gradient-to-tr ${av.bg} flex items-center justify-center text-white font-black text-2xl flex-shrink-0 shadow-lg`}
-                            >
-                              {av.letter}
-                            </div>
-                          );
-                        })()}
+                        <UniversityLogo
+                          id={selectedUniEntry.id}
+                          name={selectedUniEntry.name}
+                          size={58}
+                          rounded="2xl"
+                          className="shadow-lg"
+                        />
                         <div>
                           <div className="flex items-center gap-2">
                             <h2 className="text-xl sm:text-2xl font-black text-white">

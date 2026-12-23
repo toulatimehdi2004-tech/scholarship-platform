@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useLang, type Lang } from "@/lib/i18n";
 import { LANDING_COPY, type TrackerSampleUni } from "./landingTranslations";
+import UniversityLogo from "@/components/UniversityLogo";
 import "./landing.css";
 
 interface MarqueeUniversity {
@@ -117,31 +118,34 @@ function AnimatedCount({
   );
 }
 
+const TRACKER_UNI_IDS: Record<TrackerSampleUni["key"], number> = {
+  zhejiang: 56,
+  tsinghua: 1,
+  fudan: 13,
+};
+
 function UniversityBadge({
+  id,
+  name,
   abbr,
   color,
   size = 28,
 }: {
+  id: number;
+  name: string;
   abbr: string;
   color: string;
   size?: number;
 }) {
   return (
-    <span
-      className="inline-flex items-center justify-center rounded-full font-bold text-white flex-shrink-0 select-none"
-      style={{
-        width: size,
-        height: size,
-        background: `linear-gradient(135deg, ${color}, #0f172a)`,
-        border: "1px solid rgba(255,255,255,0.18)",
-        fontSize: size <= 28 ? 9.5 : 11,
-        fontFamily: "var(--sc-font-mono)",
-        letterSpacing: "-0.02em",
-      }}
-      aria-hidden="true"
-    >
-      {abbr.slice(0, 3)}
-    </span>
+    <UniversityLogo
+      id={id}
+      name={name}
+      abbr={abbr}
+      fallbackColor={color}
+      size={size}
+      rounded="full"
+    />
   );
 }
 
@@ -765,9 +769,11 @@ export default function LandingPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <UniversityBadge
+                        id={TRACKER_UNI_IDS[activeSample.key]}
+                        name={activeSample.name}
                         abbr={activeSample.code}
                         color={activeSample.color}
-                        size={42}
+                        size={44}
                       />
                       <div className="min-w-0">
                         <div
@@ -988,7 +994,7 @@ export default function LandingPage() {
                     color: "var(--sc-text)",
                   }}
                 >
-                  <UniversityBadge abbr={uni.abbr} color={uni.accent} size={26} />
+                  <UniversityBadge id={uni.id} name={uni.name} abbr={uni.abbr} color={uni.accent} size={28} />
                   <span className="text-[13px] font-medium whitespace-nowrap">
                     {uni.name}
                   </span>
@@ -1011,7 +1017,7 @@ export default function LandingPage() {
                     color: "var(--sc-text)",
                   }}
                 >
-                  <UniversityBadge abbr={uni.abbr} color={uni.accent} size={26} />
+                  <UniversityBadge id={uni.id} name={uni.name} abbr={uni.abbr} color={uni.accent} size={28} />
                   <span className="text-[13px] font-medium whitespace-nowrap">
                     {uni.name}
                   </span>

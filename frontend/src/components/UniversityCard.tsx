@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { University } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { getUniversityCoverImage } from "@/lib/campusImages";
+import UniversityLogo from "@/components/UniversityLogo";
 import { useState } from "react";
 
 export default function UniversityCard({
@@ -72,8 +73,14 @@ export default function UniversityCard({
       {/* Card Body */}
       <div className="p-5 flex-1 flex flex-col justify-between">
         <div>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <h3 className="text-base font-bold text-text-primary group-hover:text-cyan transition-colors line-clamp-1 tracking-tight">
+          <div className="flex items-center gap-2.5 mb-2">
+            <UniversityLogo
+              id={university.id}
+              name={university.name}
+              size={34}
+              rounded="full"
+            />
+            <h3 className="text-base font-bold text-text-primary group-hover:text-cyan transition-colors line-clamp-1 tracking-tight min-w-0">
               {university.name}
             </h3>
           </div>
