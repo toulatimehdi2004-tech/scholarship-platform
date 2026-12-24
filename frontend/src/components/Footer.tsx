@@ -326,10 +326,10 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/pricing"
+                  href="/plans"
                   className="text-slate-600 dark:text-text-secondary hover:text-blue-600 dark:hover:text-cyan transition-colors"
                 >
-                  {lang === "ar" ? "باقات الدعم الأكاديمي VIP" : lang === "fr" ? "Accompagnement VIP Étudiant" : "VIP Student Support Plan"}
+                  {lang === "ar" ? "الباقات ($99 / $499)" : lang === "fr" ? "Forfaits (99 $ / 499 $)" : "Plans ($99 / $499)"}
                 </Link>
               </li>
               <li>

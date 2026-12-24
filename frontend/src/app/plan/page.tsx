@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
-export default function SinglePlanPage() {
-  redirect("/pricing");
+export default function PlanAliasPage() {
+  redirect("/plans");
 }

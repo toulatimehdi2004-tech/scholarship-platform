@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
-export default function VipPage() {
-  redirect("/pricing");
+export default function VipAliasPage() {
+  redirect("/plans");
 }

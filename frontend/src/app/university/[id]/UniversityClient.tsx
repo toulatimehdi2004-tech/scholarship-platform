@@ -27,6 +27,7 @@ import ContactInformationCard from "@/components/ContactInformationCard";
 import StudentSidebar from "@/components/StudentSidebar";
 import { REAL_UNIVERSITIES } from "@/data/universitiesData";
 import { REAL_SCHOLARSHIPS } from "@/data/scholarshipsData";
+import { addStudentChoice, getCurrentAccount } from "@/lib/scPlatformStore";
 
 interface UniversityDetail {
   id: number;
@@ -268,6 +269,29 @@ export default function UniversityClient() {
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!getCurrentAccount()) {
+                      router.push(`/auth/login?msg=1&next=${encodeURIComponent(`/university/${university.id}`)}`);
+                      return;
+                    }
+                    const res = addStudentChoice({
+                      kind: "university",
+                      id: university.id,
+                      title: university.name,
+                      subtitle: `${university.city}, China`,
+                    });
+                    if (res.ok) {
+                      router.push("/choices");
+                    } else {
+                      alert(res.message);
+                    }
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#6d5ef0] hover:bg-[#5b4be0] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <span>⭐ Add to My 3 Choices</span>
+                </button>
               </div>
               {university.description && (
                 <p className="text-text-secondary leading-relaxed">

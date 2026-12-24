@@ -31,6 +31,7 @@ import {
 import { useLang, type Lang } from "@/lib/i18n";
 import { LANDING_COPY, type TrackerSampleUni } from "./landingTranslations";
 import UniversityLogo from "@/components/UniversityLogo";
+import { getCurrentAccount, homeRouteFor } from "@/lib/scPlatformStore";
 import "./landing.css";
 
 interface MarqueeUniversity {
@@ -344,8 +345,19 @@ export default function LandingPage() {
     { label: copy.nav.how, href: "#how" },
     { label: copy.nav.offer, href: "#offer" },
     { label: copy.nav.plans, href: "#plans-land" },
-    { label: copy.nav.calendar, href: "#calendar" },
+    { label: copy.nav.calendar, href: "/intake-calendar" },
   ];
+
+  const handleNavClick = (href: string) => {
+    if (href.startsWith("#")) {
+      scrollToSection(href);
+    } else {
+      setMobileMenuOpen(false);
+      router.push(href);
+    }
+  };
+
+  const dashboardHref = isLoggedIn ? homeRouteFor(getCurrentAccount()) : "/auth/register";
 
   return (
     <div
@@ -365,14 +377,13 @@ export default function LandingPage() {
                 style={{ backgroundColor: "var(--sc-green)" }}
               />
               <span>{copy.noticeText}</span>
-              <button
-                type="button"
-                onClick={() => scrollToSection("#calendar")}
+              <Link
+                href="/intake-calendar"
                 className="font-semibold underline underline-offset-2 cursor-pointer"
                 style={{ color: "#b4abff" }}
               >
                 {copy.noticeCta}
-              </button>
+              </Link>
             </div>
             <button
               type="button"
@@ -426,7 +437,7 @@ export default function LandingPage() {
               <button
                 key={item.href}
                 type="button"
-                onClick={() => scrollToSection(item.href)}
+                onClick={() => handleNavClick(item.href)}
                 className="px-3 py-1.5 rounded-lg text-[13.5px] font-medium text-[#cfd5e6] hover:text-white hover:bg-white/8 transition-colors cursor-pointer whitespace-nowrap"
               >
                 {item.label}
@@ -503,7 +514,7 @@ export default function LandingPage() {
             </button>
 
             {isLoggedIn ? (
-              <Link href="/student-portal" className="sc-btn-primary !py-2 !px-4 !text-[13.5px]">
+              <Link href={dashboardHref} className="sc-btn-primary !py-2 !px-4 !text-[13.5px]">
                 {copy.nav.dashboard}
               </Link>
             ) : (
@@ -558,7 +569,7 @@ export default function LandingPage() {
                 <button
                   key={item.href}
                   type="button"
-                  onClick={() => scrollToSection(item.href)}
+                  onClick={() => handleNavClick(item.href)}
                   className="w-full text-start px-3 py-2.5 rounded-lg text-[14px] font-medium text-[#e2e6f3] hover:text-white hover:bg-white/8 cursor-pointer"
                 >
                   {item.label}
@@ -596,7 +607,7 @@ export default function LandingPage() {
               <div className="grid grid-cols-2 gap-2.5 pt-2">
                 {isLoggedIn ? (
                   <Link
-                    href="/student-portal"
+                    href={dashboardHref}
                     onClick={() => setMobileMenuOpen(false)}
                     className="sc-btn-primary col-span-2"
                   >
@@ -1574,7 +1585,11 @@ export default function LandingPage() {
               </div>
 
               <Link
-                href={isLoggedIn ? "/pricing" : "/auth/register?plan=student"}
+                href={
+                  isLoggedIn
+                    ? "/checkout?plan=student"
+                    : "/auth/register?role=student&next=%2Fcheckout%3Fplan%3Dstudent"
+                }
                 className="sc-btn-ghost w-full !py-3"
               >
                 {copy.plans.student.cta}
@@ -1638,7 +1653,11 @@ export default function LandingPage() {
               </div>
 
               <Link
-                href={isLoggedIn ? "/assisted-service" : "/auth/register?plan=premium"}
+                href={
+                  isLoggedIn
+                    ? "/checkout?plan=premium"
+                    : "/auth/register?role=student&next=%2Fcheckout%3Fplan%3Dpremium"
+                }
                 className="sc-btn-primary w-full !py-3"
               >
                 {copy.plans.premium.cta}
@@ -1786,14 +1805,13 @@ export default function LandingPage() {
               <ul className="space-y-2.5 text-[14px]">
                 {copy.footer.platformLinks.map((lnk) => (
                   <li key={lnk.href}>
-                    <button
-                      type="button"
-                      onClick={() => scrollToSection(lnk.href)}
+                    <Link
+                      href={lnk.href}
                       className="hover:underline underline-offset-4 cursor-pointer"
                       style={{ color: "var(--sc-muted)" }}
                     >
                       {lnk.label}
-                    </button>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -1805,20 +1823,17 @@ export default function LandingPage() {
                 {copy.footer.colLegal}
               </h4>
               <ul className="space-y-2.5 text-[14px]">
-                {copy.footer.legalLinks.map((lnk, idx) => {
-                  const legalTab = idx === 0 ? "terms" : idx === 1 ? "privacy" : "refund";
-                  return (
-                    <li key={idx}>
-                      <Link
-                        href={`/legal?tab=${legalTab}`}
-                        className="hover:underline underline-offset-4 cursor-pointer text-start"
-                        style={{ color: "var(--sc-muted)" }}
-                      >
-                        {lnk.label}
-                      </Link>
-                    </li>
-                  );
-                })}
+                {copy.footer.legalLinks.map((lnk) => (
+                  <li key={lnk.href}>
+                    <Link
+                      href={lnk.href}
+                      className="hover:underline underline-offset-4 cursor-pointer text-start"
+                      style={{ color: "var(--sc-muted)" }}
+                    >
+                      {lnk.label}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
 

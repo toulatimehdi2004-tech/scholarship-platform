@@ -16,13 +16,18 @@ export default function PortalPage() {
   }, []);
 
   function handleSelectRole(role: PortalRole) {
-    if (role === "university" || role === "provider") {
+    try {
+      localStorage.setItem("portal_role", role);
+    } catch {}
+    if (role === "provider") {
+      router.push("/provider-portal");
       return;
     }
-    try {
-      localStorage.setItem("portal_role", "student");
-    } catch {}
-    router.push("/student-portal/");
+    if (role === "university") {
+      router.push("/university-portal");
+      return;
+    }
+    router.push("/student-portal");
   }
 
   return <PortalChooser onSelectRole={handleSelectRole} currentRole={currentRole} />;

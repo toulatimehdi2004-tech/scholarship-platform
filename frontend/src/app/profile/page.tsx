@@ -581,14 +581,14 @@ export default function ProfilePage() {
                   <div>
                     <div className="text-xs font-bold text-amber-500 dark:text-amber-300 flex items-center gap-1">
                       <Crown className="w-3.5 h-3.5" />
-                      <span>Upgrade to Lifetime VIP Pass</span>
+                      <span>Upgrade Your ScholarChina Plan</span>
                     </div>
                     <div className="text-[11px] text-text-secondary mt-0.5">
-                      Unlock all 100+ universities & 400+ scholarships ($29 once)
+                      Student Plan ($99) or Done-For-You 3 Universities ($499)
                     </div>
                   </div>
                   <Link
-                    href="/pricing"
+                    href="/plans"
                     className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-purple text-white text-xs font-bold shadow-md shadow-amber-500/20 hover:opacity-95 transition-all flex items-center gap-1.5 flex-shrink-0"
                   >
                     <span>View Plan</span>
@@ -979,12 +979,12 @@ export default function ProfilePage() {
                     <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-cyan group-hover:translate-x-0.5 transition-all" />
                   </Link>
                   <Link
-                    href="/pricing"
+                    href="/plans"
                     className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/5 transition-all text-xs font-semibold text-slate-800 dark:text-text-primary group"
                   >
                     <span className="flex items-center gap-2">
                       <Crown className="w-4 h-4 text-amber-500" />
-                      <span>Lifetime VIP Plan ($29)</span>
+                      <span>Plans &amp; Upgrades ($99 / $499)</span>
                     </span>
                     <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
                   </Link>

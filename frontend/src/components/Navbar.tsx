@@ -260,7 +260,7 @@ export default function Navbar() {
                   {portalRole === "student" && (
                     isAccountVip ? (
                       <Link
-                        href="/pricing"
+                        href="/plans"
                         className="px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1.5 shadow-sm shadow-amber-500/20 animate-shimmer hover:opacity-90 transition-opacity"
                       >
                         <Crown className="w-3.5 h-3.5 text-amber-400" />
@@ -268,7 +268,7 @@ export default function Navbar() {
                       </Link>
                     ) : (
                       <Link
-                        href="/pricing"
+                        href="/plans"
                         className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-purple text-white text-xs font-bold shadow-md shadow-amber-500/20 flex items-center gap-1.5 hover:opacity-95 transition-all transform hover:scale-105 cursor-pointer animate-shimmer"
                       >
                         <Crown className="w-3.5 h-3.5 text-amber-200" />
@@ -450,7 +450,7 @@ export default function Navbar() {
                       {portalRole === "student" && (
                         isAccountVip ? (
                           <Link
-                            href="/pricing"
+                            href="/plans"
                             onClick={() => setMobileOpen(false)}
                             className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1"
                           >
@@ -458,7 +458,7 @@ export default function Navbar() {
                           </Link>
                         ) : (
                           <Link
-                            href="/pricing"
+                            href="/plans"
                             onClick={() => setMobileOpen(false)}
                             className="px-3 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-purple text-white text-xs font-bold flex items-center gap-1 shadow-sm shadow-amber-500/20"
                           >
@@ -479,7 +479,7 @@ export default function Navbar() {
                   <>
                     {portalRole === "student" && (
                       <Link
-                        href="/pricing"
+                        href="/plans"
                         onClick={() => setMobileOpen(false)}
                         className="w-full mb-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-purple text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
                       >

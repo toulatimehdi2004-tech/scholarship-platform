@@ -24,6 +24,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import ScholarshipCard from "@/components/ScholarshipCard";
 import SmartBack from "@/components/SmartBack";
+import StudentSidebar from "@/components/StudentSidebar";
 import LanguageHonestySelector, {
   type LanguageProfile,
 } from "@/components/LanguageHonestySelector";
@@ -188,7 +189,9 @@ export default function ApplyClient() {
   ];
 
   return (
-    <div className="min-h-screen px-4 py-8">
+    <div className="min-h-screen bg-[#0a0c12] text-slate-100 flex flex-col lg:flex-row antialiased">
+      <StudentSidebar activeTab="scholarships" />
+      <div className="flex-1 min-w-0 px-4 sm:px-8 py-8">
       <div className="max-w-4xl mx-auto space-y-8">
         {/* Navigation & Breadcrumbs */}
         <motion.div
@@ -540,6 +543,7 @@ export default function ApplyClient() {
             </div>
           )}
         </motion.div>
+      </div>
       </div>
     </div>
   );

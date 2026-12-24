@@ -27,6 +27,7 @@ import { useRouter } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 import AutoText from "@/components/AutoText";
 import AuthGateModal from "@/components/AuthGateModal";
+import StudentSidebar from "@/components/StudentSidebar";
 import { getStories, submitStory, getToken, type SuccessStoryItem } from "@/lib/api";
 
 const SEED_STORIES: SuccessStoryItem[] = [
@@ -334,7 +335,9 @@ export default function SuccessStoriesPage() {
   }
 
   return (
-    <div className="min-h-screen px-4 py-10 max-w-7xl mx-auto">
+    <div className="min-h-screen bg-[#0a0c12] text-slate-100 flex flex-col lg:flex-row antialiased">
+      <StudentSidebar activeTab="stories" />
+      <div className="flex-1 min-w-0 px-4 sm:px-8 py-10 max-w-7xl mx-auto w-full">
       {/* Toast Notification */}
       <AnimatePresence>
         {submittedToast && (
@@ -754,18 +757,19 @@ export default function SuccessStoriesPage() {
       </AnimatePresence>
 
       <AuthGateModal
-        isOpen={showAuthGate || (typeof window !== "undefined" && !getToken())}
-        onClose={() => router.push("/")}
-        onBackToRoles={() => router.push("/")}
-        canClose={false}
+        isOpen={showAuthGate}
+        onClose={() => setShowAuthGate(false)}
+        onBackToRoles={() => setShowAuthGate(false)}
+        canClose={true}
         role="student"
-        title={lang === "ar" ? "بوابة الطلاب المغاربة" : "Moroccan Student Access Required"}
-        subtitle={lang === "ar" ? "سجل الدخول لاستكشاف تجارب وقصص نجاح الطلاب المغاربة في أكثر من 100 جامعة صينية." : "Sign in or register to read real Moroccan student stories and CSC scholarship journeys."}
+        title={lang === "ar" ? "بوابة الطلاب" : "Student Account Required"}
+        subtitle={lang === "ar" ? "سجل الدخول لمشاركة قصة نجاحك في المنح الصينية." : "Sign in or register to share your scholarship story."}
         onSuccess={() => {
           setShowAuthGate(false);
           window.location.reload();
         }}
       />
+      </div>
     </div>
   );
 }
