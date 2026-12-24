@@ -1805,18 +1805,20 @@ export default function LandingPage() {
                 {copy.footer.colLegal}
               </h4>
               <ul className="space-y-2.5 text-[14px]">
-                {copy.footer.legalLinks.map((lnk, idx) => (
-                  <li key={idx}>
-                    <button
-                      type="button"
-                      onClick={() => scrollToSection(lnk.href)}
-                      className="hover:underline underline-offset-4 cursor-pointer text-start"
-                      style={{ color: "var(--sc-muted)" }}
-                    >
-                      {lnk.label}
-                    </button>
-                  </li>
-                ))}
+                {copy.footer.legalLinks.map((lnk, idx) => {
+                  const legalTab = idx === 0 ? "terms" : idx === 1 ? "privacy" : "refund";
+                  return (
+                    <li key={idx}>
+                      <Link
+                        href={`/legal?tab=${legalTab}`}
+                        className="hover:underline underline-offset-4 cursor-pointer text-start"
+                        style={{ color: "var(--sc-muted)" }}
+                      >
+                        {lnk.label}
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
 

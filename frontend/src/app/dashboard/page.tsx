@@ -65,8 +65,8 @@ const quickActions = [
   },
   {
     icon: Sparkles,
-    label: "AI Assistant",
-    href: "/ai-chat",
+    label: "Professor Email Helper",
+    href: "/professor-email",
     color: "from-purple to-pink-500",
   },
 ];

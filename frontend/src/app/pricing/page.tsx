@@ -68,7 +68,7 @@ const FAQS = [
   },
   {
     q: "What happens right after I activate the VIP Pass?",
-    a: "Your account is immediately upgraded to VIP status. All university cards, official portal links, document checklists, and unlimited AI chat become instantly accessible on your desktop and phone.",
+    a: "Your account is immediately upgraded to VIP status. All university cards, official portal links, document checklists, and priority advisor support become instantly accessible on your desktop and phone.",
   },
   {
     q: "Can I share this VIP plan with my friends?",

@@ -1188,10 +1188,10 @@ export default function ProfilePage() {
                     icon: Scale,
                   },
                   {
-                    title: "24/7 AI Admissions Advisor",
-                    desc: "Ask any question about CSC deadlines, professor supervisors, and Chinese visa policies.",
-                    href: "/ai-chat",
-                    badge: "Live AI",
+                    title: "Professor Email & Study Plan Helper",
+                    desc: "Generate structured acceptance-letter outreach emails and study plan outlines with Chinese greetings.",
+                    href: "/professor-email",
+                    badge: "Outreach",
                     icon: Sparkles,
                   },
                 ].map((serv) => (

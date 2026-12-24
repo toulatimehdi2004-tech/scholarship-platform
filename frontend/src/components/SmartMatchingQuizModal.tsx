@@ -1,0 +1,570 @@
+"use client";
+
+import { useState, useMemo } from "react";
+import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  X,
+  Target,
+  ArrowRight,
+  ArrowLeft,
+  Calculator,
+  Sparkles,
+  CheckCircle2,
+  RotateCcw,
+  MapPin,
+  Award,
+} from "lucide-react";
+import { useLang } from "@/lib/i18n";
+import { MAJOR_CATEGORIES, REAL_UNIVERSITIES, type EnrichedUniversity } from "@/data/universitiesData";
+import UniversityLogo from "@/components/UniversityLogo";
+import GpaCalculatorWidget from "@/components/GpaCalculatorWidget";
+import { saveQuizResult, getSavedQuizResult } from "@/lib/studentId";
+
+export interface SmartQuizAnswers {
+  level: "bachelor" | "master" | "phd" | "language";
+  major: string;
+  gpa: string;
+  lang: "English" | "Chinese" | "any";
+  fund: "full" | "partial" | "any";
+  prio: "top" | "city" | "funding" | "easy";
+}
+
+interface ScoredUniversity {
+  uni: EnrichedUniversity;
+  matchPct: number;
+}
+
+const TIER1_CITIES = new Set(["Beijing", "Shanghai", "Shenzhen", "Guangzhou"]);
+
+export function computeSmartMatches(ans: Partial<SmartQuizAnswers>): ScoredUniversity[] {
+  const level = ans.level || "bachelor";
+  const major = ans.major || "cs_ai";
+  const gpa = parseFloat(ans.gpa || "3.2") || 3.2;
+  const prio = ans.prio || "top";
+  const tierPts: Record<string, number> = { c9: 3, "985": 2, "211": 1, national: 0.4 };
+
+  const scored = REAL_UNIVERSITIES.filter((u) => u.degrees.includes(level)).map((u) => {
+    let sc = 1.5;
+    if (major && major !== "all" && u.majors.includes(major)) sc += 3.5;
+    if (prio === "top") sc += tierPts[u.tier] ?? 0;
+    if (prio === "city") sc += TIER1_CITIES.has(u.city) ? 3 : 0.5;
+    if (prio === "funding") sc += Math.min(3, (u.scholarships_count || 1) * 0.45);
+    if (prio === "easy") sc += u.tier === "national" ? 3 : u.tier === "211" ? 2 : 0.4;
+    if (gpa >= 3.5 && (u.tier === "c9" || u.tier === "985")) sc += 1.5;
+    if (gpa < 3.0 && u.tier === "c9") sc -= 2.0;
+    if (gpa < 3.0 && (u.tier === "national" || u.tier === "211")) sc += 1.5;
+    sc += Math.min(2, (u.scholarships_count || 1) * 0.25);
+
+    const matchPct = Math.max(62, Math.min(98, Math.round(58 + Math.max(0, sc) * 4.1)));
+    return { uni: u, matchPct };
+  });
+
+  scored.sort((a, b) => b.matchPct - a.matchPct || b.uni.scholarships_count - a.uni.scholarships_count);
+  return scored.slice(0, 6);
+}
+
+interface SmartMatchingQuizModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onComplete?: (answers: SmartQuizAnswers) => void;
+}
+
+export default function SmartMatchingQuizModal({
+  isOpen,
+  onClose,
+  onComplete,
+}: SmartMatchingQuizModalProps) {
+  const { lang } = useLang();
+  const [step, setStep] = useState<number>(0); // 0..5 = questions, 6 = results
+  const [gpaMode, setGpaMode] = useState<"ask" | "input" | "calc">("ask");
+  const [answers, setAnswers] = useState<SmartQuizAnswers>(() => {
+    const saved = getSavedQuizResult();
+    return {
+      level: (saved?.level as SmartQuizAnswers["level"]) || "master",
+      major: saved?.major || "cs_ai",
+      gpa: saved?.gpa || "3.3",
+      lang: (saved?.lang as SmartQuizAnswers["lang"]) || "English",
+      fund: (saved?.fund as SmartQuizAnswers["fund"]) || "full",
+      prio: (saved?.prio as SmartQuizAnswers["prio"]) || "top",
+    };
+  });
+  const [gpaInput, setGpaInput] = useState<string>(answers.gpa || "3.3");
+
+  const matches = useMemo(() => computeSmartMatches(answers), [answers]);
+
+  if (!isOpen) return null;
+
+  const totalSteps = 6;
+
+  const finishQuiz = (finalAns: SmartQuizAnswers) => {
+    saveQuizResult({
+      ...finalAns,
+      completedAt: new Date().toISOString(),
+    });
+    setStep(6);
+    onComplete?.(finalAns);
+  };
+
+  const pickAndNext = <K extends keyof SmartQuizAnswers>(key: K, value: SmartQuizAnswers[K]) => {
+    const nextAns = { ...answers, [key]: value };
+    setAnswers(nextAns);
+    if (step === 5) {
+      finishQuiz(nextAns);
+    } else {
+      setStep((s) => s + 1);
+    }
+  };
+
+  const restart = () => {
+    setStep(0);
+    setGpaMode("ask");
+  };
+
+  return (
+    <AnimatePresence>
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.95, y: 12 }}
+          className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-[#0d1425] border border-indigo-500/30 shadow-2xl p-5 sm:p-7 text-slate-100"
+        >
+          {/* Close Button */}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close quiz"
+            className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+
+          {/* Progress Bar (for steps 0..5) */}
+          {step < 6 && (
+            <div className="mb-6 pr-10">
+              <div className="flex items-center justify-between text-[11px] font-mono font-bold text-indigo-300 mb-2">
+                <span className="flex items-center gap-1.5">
+                  <Target className="w-3.5 h-3.5" />
+                  {lang === "ar"
+                    ? `السؤال ${step + 1} من ${totalSteps}`
+                    : lang === "fr"
+                    ? `QUESTION ${step + 1} SUR ${totalSteps}`
+                    : `STEP ${step + 1} OF ${totalSteps}`}
+                </span>
+                <span>{Math.round(((step + 1) / totalSteps) * 100)}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-indigo-500 to-cyan transition-all duration-300"
+                  style={{ width: `${((step + 1) / totalSteps) * 100}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* STEP 0: Degree Level */}
+          {step === 0 && (
+            <div className="space-y-4">
+              <h2 className="text-xl sm:text-2xl font-black text-white">
+                {lang === "ar"
+                  ? "ما المستوى الدراسي الذي تبحث عنه في الصين؟"
+                  : lang === "fr"
+                  ? "Quel niveau d'études visez-vous en Chine ?"
+                  : "Which degree level are you applying for?"}
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(
+                  [
+                    ["bachelor", "🎓 Bachelor / Licence", "بكالوريوس / إجازة"],
+                    ["master", "📘 Master's Degree", "ماستر / ماجستير"],
+                    ["phd", "🔬 PhD / Doctorate", "دكتوراه"],
+                    ["language", "🈳 Chinese Language Year", "سنة لغة صينية"],
+                  ] as const
+                ).map(([val, labelEn, labelAr]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => pickAndNext("level", val)}
+                    className={`p-4 rounded-2xl text-left font-bold text-sm border transition-all cursor-pointer ${
+                      answers.level === val
+                        ? "bg-indigo-600/25 border-indigo-400 text-white shadow-lg shadow-indigo-500/15"
+                        : "bg-white/[0.04] border-white/10 text-slate-200 hover:border-indigo-400/50 hover:bg-white/[0.08]"
+                    }`}
+                  >
+                    {lang === "ar" ? labelAr : labelEn}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 1: Major */}
+          {step === 1 && (
+            <div className="space-y-4">
+              <h2 className="text-xl sm:text-2xl font-black text-white">
+                {lang === "ar"
+                  ? "ما هو تخصصك الدراسي المطلوب؟"
+                  : lang === "fr"
+                  ? "Quelle filière souhaitez-vous étudier ?"
+                  : "What is your target field of study?"}
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+                {MAJOR_CATEGORIES.filter((m) => m.id !== "all").map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => pickAndNext("major", m.id)}
+                    className={`p-3.5 rounded-2xl text-left text-xs sm:text-sm font-bold border transition-all cursor-pointer flex items-center gap-2.5 ${
+                      answers.major === m.id
+                        ? "bg-indigo-600/25 border-indigo-400 text-white"
+                        : "bg-white/[0.04] border-white/10 text-slate-200 hover:border-indigo-400/50 hover:bg-white/[0.08]"
+                    }`}
+                  >
+                    <span className="text-lg">{m.icon}</span>
+                    <span>{lang === "ar" ? m.name_ar : lang === "fr" ? m.name_fr : m.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 2: GPA (with built-in Calculator!) */}
+          {step === 2 && (
+            <div className="space-y-4">
+              {gpaMode === "ask" && (
+                <>
+                  <h2 className="text-xl sm:text-2xl font-black text-white">
+                    {lang === "ar"
+                      ? "هل تعرف معدلك التراكمي على سلم 4.0 (GPA)؟"
+                      : lang === "fr"
+                      ? "Connaissez-vous votre GPA sur 4.0 ?"
+                      : "Do you know your GPA out of 4.0?"}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-400">
+                    {lang === "ar"
+                      ? "لا تقلق إذا كانت نقطك على 20 أو 100 — سنحسبه لك فوراً."
+                      : lang === "fr"
+                      ? "Pas de souci si vos notes sont sur 20 ou sur 100 — nous le calculons pour vous."
+                      : "No worries if your grades are out of 20, 100, or 5 — we have a built-in converter."}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setGpaMode("input")}
+                      className="p-4 rounded-2xl bg-white/[0.05] hover:bg-indigo-600/20 border border-white/10 hover:border-indigo-400 text-left font-bold text-sm transition-all cursor-pointer"
+                    >
+                      <div className="text-emerald-400 text-xs font-mono mb-1">✓ YES</div>
+                      <div>
+                        {lang === "ar"
+                          ? "نعم، أعرف معدلي (GPA / 4)"
+                          : lang === "fr"
+                          ? "Oui, je connais mon GPA (/4)"
+                          : "Yes, I know my GPA"}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGpaMode("calc")}
+                      className="p-4 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-left font-bold text-sm transition-all cursor-pointer"
+                    >
+                      <div className="text-indigo-300 text-xs font-mono mb-1 flex items-center gap-1">
+                        <Calculator className="w-3.5 h-3.5" /> BUILT-IN CONVERTER
+                      </div>
+                      <div>
+                        {lang === "ar"
+                          ? "لا، احسب لي معدلي من /20 أو /100"
+                          : lang === "fr"
+                          ? "Non, calculer depuis /20 ou /100"
+                          : "No — calculate from /20, /100, or /5"}
+                      </div>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {gpaMode === "input" && (
+                <div className="space-y-4">
+                  <h2 className="text-xl font-black text-white">
+                    {lang === "ar"
+                      ? "أدخل معدلك التراكمي (من 0 إلى 4.0)"
+                      : lang === "fr"
+                      ? "Entrez votre GPA (sur 4.0)"
+                      : "Enter your GPA (0.0 – 4.0)"}
+                  </h2>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    max="4"
+                    value={gpaInput}
+                    onChange={(e) => setGpaInput(e.target.value)}
+                    placeholder="3.40"
+                    className="w-full px-4 py-3.5 rounded-2xl bg-white/[0.06] border border-indigo-400/40 text-lg font-mono font-bold text-white outline-none focus:border-indigo-400"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const v = Math.min(4, Math.max(0.5, parseFloat(gpaInput) || 3.2)).toFixed(2);
+                        pickAndNext("gpa", v);
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>{lang === "ar" ? "متابعة" : lang === "fr" ? "Continuer" : "Continue"}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGpaMode("calc")}
+                      className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Calculator className="w-3.5 h-3.5" />
+                      <span>{lang === "ar" ? "استخدام الحاسبة" : "Use GPA Calculator"}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {gpaMode === "calc" && (
+                <GpaCalculatorWidget
+                  compact
+                  actionLabel={
+                    lang === "ar"
+                      ? "استخدام هذا المعدل والمتابعة →"
+                      : lang === "fr"
+                      ? "Utiliser ce GPA et continuer →"
+                      : "Use this GPA & continue →"
+                  }
+                  onApplyGpa={(g) => {
+                    setGpaInput(g);
+                    pickAndNext("gpa", g);
+                  }}
+                />
+              )}
+            </div>
+          )}
+
+          {/* STEP 3: Teaching Language */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <h2 className="text-xl sm:text-2xl font-black text-white">
+                {lang === "ar"
+                  ? "بأي لغة تريد الدراسة في الصين؟"
+                  : lang === "fr"
+                  ? "Dans quelle langue souhaitez-vous étudier ?"
+                  : "Preferred teaching language?"}
+              </h2>
+              <div className="grid grid-cols-1 gap-3">
+                {(
+                  [
+                    ["English", "🇬🇧 English-taught programs", "برامج بالإنجليزية 100%"],
+                    ["Chinese", "🇨🇳 Chinese-taught (or +1 year language prep)", "برامج بالصينية (أو سنة لغة تحضيرية)"],
+                    ["any", "🌍 Either English or Chinese", "كلاهما — لا يهم"],
+                  ] as const
+                ).map(([val, en, ar]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => pickAndNext("lang", val)}
+                    className={`p-4 rounded-2xl text-left font-bold text-sm border transition-all cursor-pointer ${
+                      answers.lang === val
+                        ? "bg-indigo-600/25 border-indigo-400 text-white"
+                        : "bg-white/[0.04] border-white/10 text-slate-200 hover:border-indigo-400/50"
+                    }`}
+                  >
+                    {lang === "ar" ? ar : en}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4: Funding */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <h2 className="text-xl sm:text-2xl font-black text-white">
+                {lang === "ar"
+                  ? "ما نوع التمويل المطلوب؟"
+                  : lang === "fr"
+                  ? "Quel niveau de financement recherchez-vous ?"
+                  : "What funding coverage do you need?"}
+              </h2>
+              <div className="grid grid-cols-1 gap-3">
+                {(
+                  [
+                    ["full", "🏆 Full Scholarship (Tuition + Dorm + Monthly Stipend)", "منحة كاملة 100% (دراسة + سكن + راتب شهري)"],
+                    ["partial", "🎓 Tuition Waiver / Partial Scholarship", "إعفاء دراسي أو منحة جزئية"],
+                    ["any", "✨ Show all strong opportunities", "عرض جميع المنح المناسبة"],
+                  ] as const
+                ).map(([val, en, ar]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => pickAndNext("fund", val)}
+                    className={`p-4 rounded-2xl text-left font-bold text-sm border transition-all cursor-pointer ${
+                      answers.fund === val
+                        ? "bg-indigo-600/25 border-indigo-400 text-white"
+                        : "bg-white/[0.04] border-white/10 text-slate-200 hover:border-indigo-400/50"
+                    }`}
+                  >
+                    {lang === "ar" ? ar : en}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 5: Priority */}
+          {step === 5 && (
+            <div className="space-y-4">
+              <h2 className="text-xl sm:text-2xl font-black text-white">
+                {lang === "ar"
+                  ? "ما هي أولويتك القصوى في اختيار الجامعة؟"
+                  : lang === "fr"
+                  ? "Quelle est votre priorité principale ?"
+                  : "What matters most to you?"}
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(
+                  [
+                    ["top", "👑 Top Ranking (C9 / 985 League)", "أعلى تصنيف عالمي (C9 / 985)"],
+                    ["city", "🏙️ Tier-1 City (Beijing / Shanghai / Shenzhen)", "مدن كبرى (بكين / شنغهاي / شينزين)"],
+                    ["funding", "💰 Highest Scholarship Availability", "أكبر عدد من المنح المتاحة"],
+                    ["easy", "✅ Higher Acceptance Probability", "أعلى نسبة قبول ممكنة"],
+                  ] as const
+                ).map(([val, en, ar]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => pickAndNext("prio", val)}
+                    className={`p-4 rounded-2xl text-left font-bold text-sm border transition-all cursor-pointer ${
+                      answers.prio === val
+                        ? "bg-indigo-600/25 border-indigo-400 text-white"
+                        : "bg-white/[0.04] border-white/10 text-slate-200 hover:border-indigo-400/50"
+                    }`}
+                  >
+                    {lang === "ar" ? ar : en}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 6: Results */}
+          {step === 6 && (
+            <div className="space-y-5">
+              <div className="pr-8">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-mono font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {lang === "ar" ? "النتائج المخصصة لملفك" : lang === "fr" ? "VOS MEILLEURES CORRESPONDANCES" : "YOUR SMART MATCHES"}
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black text-white mt-2">
+                  {lang === "ar"
+                    ? "أفضل 6 جامعات صينية تطابق ملفك الأكاديمي"
+                    : lang === "fr"
+                    ? "Top 6 des universités chinoises pour votre profil"
+                    : "Top 6 Chinese Universities Matched to Your Profile"}
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  GPA {answers.gpa}/4.0 · {answers.level.toUpperCase()} · {answers.fund === "full" ? "Full Funding" : "All Funding"}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {matches.map(({ uni, matchPct }) => (
+                  <Link
+                    key={uni.id}
+                    href={`/university/${uni.id}`}
+                    onClick={onClose}
+                    className="p-3.5 rounded-2xl bg-white/[0.04] hover:bg-indigo-600/15 border border-white/10 hover:border-indigo-400/50 transition-all flex items-start gap-3 group"
+                  >
+                    <UniversityLogo id={uni.id} name={uni.name} size={44} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          {matchPct}% MATCH
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase">{uni.tier}</span>
+                      </div>
+                      <h4 className="text-xs sm:text-sm font-bold text-white group-hover:text-indigo-300 transition-colors mt-1 truncate">
+                        {uni.name}
+                      </h4>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                        <span className="flex items-center gap-0.5">
+                          <MapPin className="w-3 h-3" /> {uni.city}
+                        </span>
+                        <span>·</span>
+                        <span className="flex items-center gap-0.5 text-amber-300">
+                          <Award className="w-3 h-3" /> {uni.scholarships_count} grants
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={restart}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{lang === "ar" ? "إعادة الاختبار" : lang === "fr" ? "Refaire le quiz" : "Retake Quiz"}</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/scholarships?level=${answers.level}`}
+                    onClick={onClose}
+                    className="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-indigo-500/25"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {lang === "ar"
+                        ? "استعراض المنح المطابقة"
+                        : lang === "fr"
+                        ? "Voir les bourses correspondantes"
+                        : "Explore Matching Scholarships"}
+                    </span>
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Back / Skip Nav Bar */}
+          {step < 6 && (
+            <div className="flex items-center justify-between mt-6 pt-4 border-t border-white/10">
+              {step > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (step === 2 && gpaMode !== "ask") {
+                      setGpaMode("ask");
+                    } else {
+                      setStep((s) => s - 1);
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{lang === "ar" ? "رجوع" : lang === "fr" ? "Retour" : "Back"}</span>
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
+              >
+                {lang === "ar" ? "تخطي الآن" : lang === "fr" ? "Passer" : "Skip for now"}
+              </button>
+            </div>
+          )}
+        </motion.div>
+      </div>
+    </AnimatePresence>
+  );
+}

@@ -34,6 +34,7 @@ import {
   Zap,
 } from "lucide-react";
 import StudentSidebar from "@/components/StudentSidebar";
+import AdmissionGuaranteeCard from "@/components/AdmissionGuaranteeCard";
 import { useApplicationMode } from "@/lib/ApplicationModeContext";
 import { useLang } from "@/lib/i18n";
 import { getToken, getCurrentUser, type User as ApiUser } from "@/lib/api";
@@ -341,6 +342,11 @@ export default function AssistedServicePage() {
             </div>
           </div>
         </div>
+
+        {/* ─────────────────────────────────────────────────────────────
+            TRANSPARENT ADMISSION GUARANTEE & REFUND CALCULATOR
+        ───────────────────────────────────────────────────────────── */}
+        <AdmissionGuaranteeCard />
 
         {/* ─────────────────────────────────────────────────────────────
             3. DEDICATED ASSISTED SERVICE TABS

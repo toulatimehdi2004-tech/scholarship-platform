@@ -1,12 +1,14 @@
 'use client';
 
 import { motion } from "framer-motion";
-import { CheckCircle2, XCircle, GraduationCap } from "lucide-react";
+import { CheckCircle2, XCircle, GraduationCap, Calculator, Target } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { fetchApi } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import StudentSidebar from "@/components/StudentSidebar";
+import GpaCalculatorWidget from "@/components/GpaCalculatorWidget";
+import SmartMatchingQuizModal from "@/components/SmartMatchingQuizModal";
 
 interface MatchItem {
   id: number;
@@ -31,6 +33,8 @@ export default function EligibilityPage() {
   const [results, setResults] = useState<MatchItem[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [openWhy, setOpenWhy] = useState<number | null>(null);
+  const [showCalc, setShowCalc] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
 
   async function check() {
     setLoading(true);
@@ -61,8 +65,41 @@ export default function EligibilityPage() {
           <h1 className="text-3xl sm:text-4xl font-bold text-text-primary mb-2">
             {t("el.title")}
           </h1>
-          <p className="text-text-secondary">{t("el.subtitle")}</p>
+          <p className="text-text-secondary mb-4">{t("el.subtitle")}</p>
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={() => setQuizOpen(true)}
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-indigo-600/25 cursor-pointer"
+            >
+              <Target className="w-4 h-4" />
+              <span>6-Question Smart Matching Quiz</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCalc((prev) => !prev)}
+              className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Calculator className="w-4 h-4 text-indigo-300" />
+              <span>{showCalc ? "Hide GPA Calculator" : "Don't know your GPA? Calculate it"}</span>
+            </button>
+          </div>
         </motion.div>
+
+        {showCalc && (
+          <div className="mb-8">
+            <GpaCalculatorWidget
+              actionLabel="Use this GPA in Eligibility Check →"
+              onApplyGpa={(val) => {
+                setScale("4");
+                setGpa(val);
+                setShowCalc(false);
+              }}
+            />
+          </div>
+        )}
+
+        <SmartMatchingQuizModal isOpen={quizOpen} onClose={() => setQuizOpen(false)} />
 
         <div className="glass rounded-3xl p-6 sm:p-8 mb-8">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -12,7 +12,6 @@ import {
   LayoutGrid,
   Heart,
   FileCheck,
-  MessageSquare,
   User as UserIcon,
   Settings,
   Headphones,
@@ -32,7 +31,6 @@ import {
 import Logo from "@/components/Logo";
 import { useLang } from "@/lib/i18n";
 import { useApplicationMode } from "@/lib/ApplicationModeContext";
-import { getUnreadNotificationCount } from "@/lib/notificationEngine";
 import { motion, AnimatePresence } from "framer-motion";
 
 export type SidebarActiveTab =
@@ -45,6 +43,8 @@ export type SidebarActiveTab =
   | "flights"
   | "saved"
   | "documents"
+  | "writing-studio"
+  | "intake-calendar"
   | "professor-email"
   | "medical"
   | "morocco"
@@ -74,22 +74,6 @@ export default function StudentSidebar({ activeTab = "home" }: StudentSidebarPro
   const { lang } = useLang();
   const { mode, setMode, openChoiceModal } = useApplicationMode();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [unreadNotifs, setUnreadNotifs] = useState(0);
-
-  useEffect(() => {
-    setUnreadNotifs(getUnreadNotificationCount());
-    const handler = () => setUnreadNotifs(getUnreadNotificationCount());
-    if (typeof window !== "undefined") {
-      window.addEventListener("scholarchina_notifications_updated", handler);
-      window.addEventListener("scholarchina_notification_received", handler);
-    }
-    return () => {
-      if (typeof window !== "undefined") {
-        window.removeEventListener("scholarchina_notifications_updated", handler);
-        window.removeEventListener("scholarchina_notification_received", handler);
-      }
-    };
-  }, []);
 
   const handleOpenLiveChat = () => {
     if (typeof window !== "undefined") {
@@ -195,18 +179,23 @@ export default function StudentSidebar({ activeTab = "home" }: StudentSidebarPro
       icon: FileCheck,
     },
     {
+      id: "writing-studio",
+      href: "/writing-studio",
+      label: lang === "ar" ? "استوديو الكتابة (7 نماذج)" : lang === "fr" ? "Studio Rédaction (7 docs)" : "Writing Studio (7 Docs)",
+      icon: FileText,
+      badge: "NEW",
+    },
+    {
+      id: "intake-calendar",
+      href: "/intake-calendar",
+      label: lang === "ar" ? "تقويم دخول 2027" : lang === "fr" ? "Calendrier 2027" : "2027 Intake Calendar",
+      icon: Clock,
+    },
+    {
       id: "professor-email",
       href: "/professor-email",
       label: lang === "ar" ? "مساعد إيميل المشرف" : "Email Prof & Plan",
       icon: Mail,
-      badge: "AI",
-    },
-    {
-      id: "messages",
-      href: "/ai-chat",
-      label: lang === "ar" ? "المستشار والرسائل" : "Advisors & Messages",
-      icon: MessageSquare,
-      badge: unreadNotifs > 0 ? `${unreadNotifs} NEW` : "LIVE",
     },
     {
       id: "profile",

@@ -318,15 +318,6 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/ai-chat"
-                  className="text-slate-600 dark:text-text-secondary hover:text-blue-600 dark:hover:text-cyan transition-colors flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{t("footer.supAi")}</span>
-                </Link>
-              </li>
-              <li>
-                <Link
                   href="/services"
                   className="text-slate-600 dark:text-text-secondary hover:text-blue-600 dark:hover:text-cyan transition-colors"
                 >

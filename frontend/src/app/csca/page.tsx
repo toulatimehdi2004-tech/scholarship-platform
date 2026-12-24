@@ -1641,12 +1641,17 @@ export default function CscaPage() {
                   <span>{lang === "ar" ? "حجز هذا الموعد رسمياً على csca.cn" : "Réserver ce pack sur csca.cn"}</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
-                <Link
-                  href="/ai-chat"
-                  className="w-full sm:w-auto glass py-3.5 px-5 rounded-xl text-center text-xs sm:text-sm font-semibold text-text-secondary hover:text-cyan transition-colors"
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(new CustomEvent("open_live_chat"));
+                    }
+                  }}
+                  className="w-full sm:w-auto glass py-3.5 px-5 rounded-xl text-center text-xs sm:text-sm font-semibold text-text-secondary hover:text-cyan transition-colors cursor-pointer"
                 >
-                  {lang === "ar" ? "استشارة المساعد الذكي" : "Poser une question à l'IA"}
-                </Link>
+                  {lang === "ar" ? "التواصل مع مستشار القبول" : "Contacter un conseiller"}
+                </button>
               </div>
             </div>
           </div>

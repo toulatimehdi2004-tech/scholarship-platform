@@ -98,12 +98,14 @@ export default function PortalGate({ navbar, children, footer }: PortalGateProps
     pathname.startsWith("/documents") ||
     pathname.startsWith("/csca") ||
     pathname.startsWith("/profile") ||
-    pathname.startsWith("/ai-chat") ||
     pathname.startsWith("/apply") ||
     pathname.startsWith("/compare") ||
     pathname.startsWith("/pricing") ||
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/sop") ||
+    pathname.startsWith("/writing-studio") ||
+    pathname.startsWith("/intake-calendar") ||
+    pathname.startsWith("/professor-email") ||
     pathname.startsWith("/pre-departure") ||
     pathname.startsWith("/eligibility")
   ) {

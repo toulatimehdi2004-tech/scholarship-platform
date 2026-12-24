@@ -32,12 +32,18 @@ import {
   Menu,
   X,
   Award,
+  Copy,
+  Target,
+  PenLine,
 } from "lucide-react";
 import Logo from "@/components/Logo";
 import StudentSidebar from "@/components/StudentSidebar";
 import NotificationCenterDropdown from "@/components/NotificationCenterDropdown";
 import MyDocumentVaultSection from "@/components/MyDocumentVaultSection";
 import UniversityLogo from "@/components/UniversityLogo";
+import GpaCalculatorWidget from "@/components/GpaCalculatorWidget";
+import SmartMatchingQuizModal, { computeSmartMatches } from "@/components/SmartMatchingQuizModal";
+import { getOrCreateStudentId, getSavedQuizResult, type SavedQuizResult } from "@/lib/studentId";
 import { useApplicationMode } from "@/lib/ApplicationModeContext";
 import { getToken, getCurrentUser, clearToken, type User } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -51,6 +57,9 @@ export default function StudentPortalPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [savedFavorites, setSavedFavorites] = useState<number[]>([1, 3]);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const [savedQuiz, setSavedQuiz] = useState<SavedQuizResult | null>(() => getSavedQuizResult());
 
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH || "";
   const bgImage = `${basePath}/images/china-night-pagoda.jpeg`;
@@ -119,6 +128,26 @@ export default function StudentPortalPage() {
       : user?.first_name
       ? user.first_name
       : "Mehdi Toulati";
+
+  const studentId = getOrCreateStudentId(user?.username || user?.email || "student");
+  const topQuizMatches = savedQuiz
+    ? computeSmartMatches({
+        level: savedQuiz.level as "bachelor" | "master" | "phd" | "language",
+        major: savedQuiz.major,
+        gpa: savedQuiz.gpa,
+        lang: savedQuiz.lang as "English" | "Chinese" | "any",
+        fund: savedQuiz.fund as "full" | "partial" | "any",
+        prio: savedQuiz.prio as "top" | "city" | "funding" | "easy",
+      }).slice(0, 3)
+    : [];
+
+  const handleCopyStudentId = async () => {
+    try {
+      await navigator.clipboard.writeText(studentId);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1800);
+    } catch {}
+  };
 
   const recommendedScholarships = [
     {
@@ -212,7 +241,23 @@ export default function StudentPortalPage() {
           </form>
 
           {/* User Profile & Notification Bell Capsule */}
-          <div className="flex items-center gap-3 self-end sm:self-auto">
+          <div className="flex items-center gap-2.5 self-end sm:self-auto flex-wrap justify-end">
+            {/* Unique Student ID Chip (1-click copy) */}
+            <button
+              type="button"
+              onClick={handleCopyStudentId}
+              title="Copy your unique ScholarChina Student ID"
+              className="px-3 py-1.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-[11px] font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <span className="text-slate-400 hidden md:inline">ID:</span>
+              <span>{studentId}</span>
+              {copiedId ? (
+                <Check className="w-3 h-3 text-emerald-400" />
+              ) : (
+                <Copy className="w-3 h-3 opacity-70" />
+              )}
+            </button>
+
             {/* Notification Center Bell with active unread counter & dropdown */}
             <NotificationCenterDropdown variant="portal" />
 
@@ -283,21 +328,80 @@ export default function StudentPortalPage() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={openChoiceModal}
-            className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-cyan hover:brightness-110 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-blue-600/25 transition-all cursor-pointer whitespace-nowrap"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>
-              {lang === "ar"
-                ? "فتح استبيان التوجيه ➔"
-                : lang === "fr"
-                ? "Lancer le questionnaire ➔"
-                : "Open Orientation Quiz ➔"}
-            </span>
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setQuizOpen(true)}
+              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-500 hover:brightness-110 text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-indigo-600/25 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Target className="w-3.5 h-3.5 text-amber-300" />
+              <span>
+                {lang === "ar"
+                  ? "اختبار مطابقة المنح (6 أسئلة) ➔"
+                  : lang === "fr"
+                  ? "Quiz Matching 6 Questions ➔"
+                  : "6-Question Match Quiz ➔"}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={openChoiceModal}
+              className="py-2.5 px-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-bold transition-all cursor-pointer whitespace-nowrap"
+            >
+              {lang === "ar" ? "تغيير المسار" : lang === "fr" ? "Mode d'application" : "Switch Mode"}
+            </button>
+          </div>
         </div>
+
+        {/* Saved Top Matches Preview Strip (when student completed the 6-question quiz) */}
+        {topQuizMatches.length > 0 && (
+          <div className="p-4 rounded-3xl bg-[#0c1427]/90 border border-indigo-500/30 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Target className="w-4 h-4 text-emerald-400" />
+                <h3 className="text-xs sm:text-sm font-extrabold text-white">
+                  {lang === "ar"
+                    ? "أفضل 3 جامعات مطابقة لاختبارك"
+                    : lang === "fr"
+                    ? "Vos 3 meilleures universités recommandées"
+                    : "Your Top 3 Matched Universities"}
+                </h3>
+                {savedQuiz?.gpa && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                    GPA {savedQuiz.gpa}/4.0
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuizOpen(true)}
+                className="text-[11px] font-bold text-indigo-300 hover:underline cursor-pointer"
+              >
+                {lang === "ar" ? "تحديث الاختبار" : lang === "fr" ? "Refaire le quiz" : "Retake Quiz"}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {topQuizMatches.map(({ uni, matchPct }) => (
+                <Link
+                  key={uni.id}
+                  href={`/university/${uni.id}`}
+                  className="p-3 rounded-2xl bg-white/[0.04] hover:bg-indigo-600/15 border border-white/10 hover:border-indigo-400/40 flex items-center gap-3 transition-all group"
+                >
+                  <UniversityLogo id={uni.id} name={uni.name} size={36} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-white group-hover:text-indigo-300 truncate">
+                      {uni.name}
+                    </div>
+                    <div className="text-[10px] text-slate-400">{uni.city}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-emerald-500/20 text-emerald-300">
+                    {matchPct}%
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Hero Banner with Chinese Pagoda Night Background (Matching Image 3) */}
         <section className="rounded-3xl overflow-hidden relative p-6 sm:p-10 border border-white/5 shadow-2xl min-h-[220px] flex flex-col justify-center">
@@ -751,7 +855,87 @@ export default function StudentPortalPage() {
             </div>
           </div>
         </section>
+
+        {/* Weighted GPA Calculator & Quick Tools Strip */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-8">
+            <GpaCalculatorWidget />
+          </div>
+          <div className="lg:col-span-4 space-y-4">
+            <Link
+              href="/writing-studio"
+              className="block p-5 rounded-3xl bg-gradient-to-br from-indigo-950/70 via-[#0e1529] to-[#0b1326] border border-indigo-500/30 hover:border-indigo-400 transition-all group"
+            >
+              <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center mb-3">
+                <PenLine className="w-5 h-5" />
+              </div>
+              <div className="text-xs font-mono font-bold text-indigo-300 uppercase mb-1">
+                7 APPLICATION DOCUMENTS
+              </div>
+              <h3 className="text-base font-black text-white group-hover:text-indigo-200 transition-colors">
+                {lang === "ar"
+                  ? "استوديو كتابة وثائق المنحة"
+                  : lang === "fr"
+                  ? "Studio de Rédaction (7 docs)"
+                  : "Scholarship Writing Studio"}
+              </h3>
+              <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                {lang === "ar"
+                  ? "خطة الدراسة، مقترح البحث، رسالة الأستاذ، التوصية، السيرة الذاتية ورسالة الكفالة."
+                  : lang === "fr"
+                  ? "Plan d'études, projet de recherche, e-mail professeur, recommandation, CV et attestation financière."
+                  : "Study Plan, Research Proposal, Motivation Letter, Professor Email, Recommendation Draft, Academic CV & Financial Support."}
+              </p>
+              <div className="mt-3 text-xs font-bold text-indigo-300 flex items-center gap-1">
+                <span>{lang === "ar" ? "فتح الاستوديو" : lang === "fr" ? "Ouvrir le studio" : "Open Studio"}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </div>
+            </Link>
+
+            <Link
+              href="/intake-calendar"
+              className="block p-5 rounded-3xl bg-gradient-to-br from-emerald-950/50 via-[#0e1529] to-[#0b1326] border border-emerald-500/30 hover:border-emerald-400 transition-all group"
+            >
+              <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center mb-3">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div className="text-xs font-mono font-bold text-emerald-300 uppercase mb-1">
+                SEPTEMBER 2027 TIMELINE
+              </div>
+              <h3 className="text-base font-black text-white group-hover:text-emerald-200 transition-colors">
+                {lang === "ar"
+                  ? "التقويم الشهري لمنح 2027"
+                  : lang === "fr"
+                  ? "Calendrier Rentrée 2027"
+                  : "2027 Intake Calendar"}
+              </h3>
+              <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                {lang === "ar"
+                  ? "خطوات تفاعلية شهراً بشهر مع أبرز مواعيد إغلاق منح CSC والجامعات."
+                  : lang === "fr"
+                  ? "Check-list interactive mois par mois avec les pics de dates limites CSC."
+                  : "Interactive month-by-month checklist with peak CSC & university deadlines."}
+              </p>
+              <div className="mt-3 text-xs font-bold text-emerald-300 flex items-center gap-1">
+                <span>{lang === "ar" ? "عرض التقويم" : lang === "fr" ? "Voir le calendrier" : "View Roadmap"}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </div>
+            </Link>
+          </div>
+        </section>
       </main>
+
+      {/* 6-Question Smart Matching Quiz Modal */}
+      <SmartMatchingQuizModal
+        isOpen={quizOpen}
+        onClose={() => setQuizOpen(false)}
+        onComplete={(ans) =>
+          setSavedQuiz({
+            ...ans,
+            completedAt: new Date().toISOString(),
+          })
+        }
+      />
     </div>
   );
 }

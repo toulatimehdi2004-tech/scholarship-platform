@@ -249,13 +249,18 @@ export default function ServicesPage() {
 
               {/* Action Button */}
               <div className="pt-4 border-t border-white/10">
-                <Link
-                  href="/ai-chat"
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(new CustomEvent("open_live_chat"));
+                    }
+                  }}
                   className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan text-white text-xs font-black flex items-center justify-center gap-2 shadow-xl shadow-blue-600/25 hover:shadow-cyan/30 hover:scale-[1.01] transition-all cursor-pointer"
                 >
                   <span>{lang === "ar" ? "حجز الخدمة الآن" : "Book This Service"}</span>
                   <ArrowRight className="w-4 h-4" />
-                </Link>
+                </button>
               </div>
             </motion.div>
           );

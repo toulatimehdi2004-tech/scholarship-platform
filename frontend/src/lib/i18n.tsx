@@ -64,7 +64,7 @@ const dictionaries: Record<Lang, Record<string, string>> = {
     'sch.clearFilters': 'Clear All Filters',
     'sch.clearAll': 'Clear all',
     'sch.freeA': "You're on the free plan — viewing {n} of 138+ scholarships",
-    'sch.freeB': 'Upgrade to unlock all scholarships, unlimited AI chat, and document management',
+    'sch.freeB': 'Upgrade to unlock all scholarships, priority advisor support, and document management',
     'sch.availableAt': 'Scholarships available at {name}',
     'sch.backToUnis': 'Back to universities',
     'sch.moreAt': 'More at {name}',
