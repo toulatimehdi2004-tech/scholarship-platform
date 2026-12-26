@@ -12,7 +12,7 @@ import {
   setActiveSession,
   homeRouteFor,
 } from "@/lib/scPlatformStore";
-import { getOrCreateStudentId } from "@/lib/studentId";
+import { getOrCreateStudentId, getSavedQuizResult } from "@/lib/studentId";
 
 function LoginInner() {
   const router = useRouter();
@@ -29,11 +29,22 @@ function LoginInner() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const queueStudentQuizIfNeeded = (emailAddr: string, quizDone?: boolean) => {
+    try {
+      if (!quizDone && !getSavedQuizResult(emailAddr)) {
+        sessionStorage.setItem("sc_trigger_quiz", "1");
+      }
+    } catch {}
+  };
+
   const finishSignIn = (emailKey: string) => {
     const all = getAllAccounts();
     const acc = all[emailKey.toLowerCase()];
     if (acc) {
       setActiveSession(acc);
+      if (acc.role === "student") {
+        queueStudentQuizIfNeeded(acc.email, acc.quizDone);
+      }
       if (nextParam && acc.role === "student") {
         router.push(nextParam);
       } else {
@@ -100,6 +111,9 @@ function LoginInner() {
         studentId: existing?.studentId || getOrCreateStudentId(userEmail),
       });
       setActiveSession(acc);
+      if (acc.role === "student") {
+        queueStudentQuizIfNeeded(acc.email, acc.quizDone);
+      }
       setLoading(false);
       if (nextParam && acc.role === "student") {
         router.push(nextParam);
@@ -170,6 +184,7 @@ function LoginInner() {
       studentId: getOrCreateStudentId(email),
     });
     setActiveSession(acc);
+    queueStudentQuizIfNeeded(acc.email, acc.quizDone);
     router.push(nextParam || "/student-portal");
   };
 

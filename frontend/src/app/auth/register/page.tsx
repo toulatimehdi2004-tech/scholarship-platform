@@ -13,9 +13,11 @@ import {
   setActiveSession,
   homeRouteFor,
   getAllAccounts,
+  recordOutboxEmail,
   type ScRole,
 } from "@/lib/scPlatformStore";
 import { getOrCreateStudentId } from "@/lib/studentId";
+import { sendWelcomePhoneMessage, getWelcomeMessageBody } from "@/lib/phoneWelcomeEngine";
 
 function RegisterInner() {
   const router = useRouter();
@@ -198,6 +200,32 @@ function RegisterInner() {
     } catch {}
 
     setActiveSession(acc);
+
+    // Dispatch automatic Welcome Email via Django Gmail SMTP (/api/send-welcome-message/) + log in Team Console Outbox
+    try {
+      sendWelcomePhoneMessage(
+        {
+          email: cleanEmail,
+          phone: phone.trim(),
+          name: cleanName,
+        },
+        l
+      );
+      recordOutboxEmail({
+        to: cleanEmail,
+        name: cleanName,
+        kind: "welcome",
+        subject:
+          l === "ar"
+            ? "🎓 سكولار تشاينا — تأكيد التسجيل لمنح الجامعات الصينية 2026/2027"
+            : l === "fr"
+            ? "🎓 Bienvenue sur ScholarChina — Bourses d'études en Chine 2026/2027"
+            : "🎓 ScholarChina Admissions — Welcome & Account Confirmation 2026/2027",
+        body: getWelcomeMessageBody(cleanName, l),
+        deliveryMode: "smtp_dispatched",
+      });
+    } catch {}
+
     setLoading(false);
 
     if (resolvedNext && pickedRole === "student") {

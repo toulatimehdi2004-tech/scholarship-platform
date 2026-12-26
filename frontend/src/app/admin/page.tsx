@@ -1,28 +1,32 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Shield, CheckCircle2, Send } from "lucide-react";
+import { Shield, CheckCircle2, Send, Mail } from "lucide-react";
 import StudentSidebar from "@/components/StudentSidebar";
 import {
   getAllAccounts,
   upsertAccount,
   getAllOrders,
   updateServiceOrder,
+  getEmailOutbox,
   CHOICE_STAGE_LABELS,
   type ScAccountMeta,
   type ScServiceOrder,
+  type ScOutboxEmail,
 } from "@/lib/scPlatformStore";
 
 export default function AdminTeamConsolePage() {
-  const [tab, setTab] = useState<"overview" | "files" | "orders" | "accounts">("overview");
+  const [tab, setTab] = useState<"overview" | "files" | "orders" | "accounts" | "emails">("overview");
   const [accounts, setAccounts] = useState<ScAccountMeta[]>([]);
   const [orders, setOrders] = useState<ScServiceOrder[]>([]);
+  const [outbox, setOutbox] = useState<ScOutboxEmail[]>([]);
   const [updateMsg, setUpdateMsg] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const sync = () => {
       setAccounts(Object.values(getAllAccounts()));
       setOrders(getAllOrders());
+      setOutbox(getEmailOutbox());
     };
     sync();
     window.addEventListener("sc_store_updated", sync);
@@ -113,6 +117,7 @@ export default function AdminTeamConsolePage() {
               ["files", `Student 3-Choice Files (${studentsWithChoices.length})`],
               ["orders", `Service Orders & Refunds (${orders.length})`],
               ["accounts", `All Accounts (${accounts.length})`],
+              ["emails", `E-mails Outbox (${outbox.length})`],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -331,6 +336,49 @@ export default function AdminTeamConsolePage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {tab === "emails" && (
+          <div className="space-y-3">
+            {outbox.length === 0 ? (
+              <div className="rounded-2xl bg-[#12151f] border border-[#1d2230] p-6 text-xs text-[#949cb0]">
+                No transactional emails dispatched yet. Welcome emails (sent via Gmail SMTP on Sign Up), Plan Activation receipts, and Service Delivery notifications appear here automatically.
+              </div>
+            ) : (
+              outbox.map((em) => (
+                <div
+                  key={em.id}
+                  className="rounded-2xl bg-[#12151f] border border-[#1d2230] p-4 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-4 h-4 text-[#b4abff]" />
+                      <b className="text-sm text-white">{em.subject}</b>
+                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold uppercase ${
+                        em.deliveryMode === "smtp_dispatched"
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                          : "bg-[#6d5ef0]/20 text-[#b4abff] border border-[#6d5ef0]/30"
+                      }`}
+                    >
+                      {em.deliveryMode === "smtp_dispatched" ? "GMAIL SMTP SENT" : em.kind.replace("_", " ")}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[#949cb0] flex flex-wrap items-center gap-3">
+                    <span>
+                      To: <b className="text-white">{em.name}</b> &lt;{em.to}&gt;
+                    </span>
+                    <span>·</span>
+                    <span>{new Date(em.date).toLocaleString()}</span>
+                  </div>
+                  <pre className="p-3 rounded-xl bg-[#171b27] border border-[#2a3142] text-xs text-[#cfd5e6] whitespace-pre-wrap font-sans leading-relaxed">
+                    {em.body}
+                  </pre>
+                </div>
+              ))
+            )}
           </div>
         )}
       </main>

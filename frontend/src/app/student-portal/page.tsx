@@ -51,12 +51,16 @@ export default function StudentPortalPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [quizOpen, setQuizOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
-  const [savedQuiz, setSavedQuiz] = useState<SavedQuizResult | null>(() => getSavedQuizResult());
+  const [savedQuiz, setSavedQuiz] = useState<SavedQuizResult | null>(() => {
+    const cur = getCurrentAccount();
+    return getSavedQuizResult(cur?.email);
+  });
 
   useEffect(() => {
     const sync = () => {
       const cur = getCurrentAccount();
       setAcc(cur);
+      setSavedQuiz(getSavedQuizResult(cur?.email));
       setNews(getUniversityNews().slice(0, 3));
       if (cur) {
         setOrdersCount(getAllOrders().filter((o) => o.studentEmail === cur.email).length);
@@ -64,17 +68,12 @@ export default function StudentPortalPage() {
     };
     sync();
 
-    try {
-      if (sessionStorage.getItem("sc_trigger_quiz") === "1") {
-        sessionStorage.removeItem("sc_trigger_quiz");
-        if (!getSavedQuizResult()) {
-          setTimeout(() => setQuizOpen(true), 350);
-        }
-      }
-    } catch {}
-
     window.addEventListener("sc_store_updated", sync);
-    return () => window.removeEventListener("sc_store_updated", sync);
+    window.addEventListener("sc_quiz_updated", sync);
+    return () => {
+      window.removeEventListener("sc_store_updated", sync);
+      window.removeEventListener("sc_quiz_updated", sync);
+    };
   }, []);
 
   const firstName = (acc?.name || "Scholar").split(" ")[0];

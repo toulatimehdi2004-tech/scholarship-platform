@@ -72,6 +72,24 @@ export interface ScUniversityPost {
   interestedEmails: string[];
 }
 
+export interface ScDeadlineAlerts {
+  email: boolean;
+  whatsapp: boolean;
+  phone: string;
+  days: number[]; // e.g. [30, 7, 1]
+}
+
+export interface ScOutboxEmail {
+  id: string;
+  to: string;
+  name: string;
+  kind: "welcome" | "plan_activated" | "order_delivered" | "deadline_alert" | "security_code";
+  subject: string;
+  body: string;
+  date: string;
+  deliveryMode: "smtp_dispatched" | "logged";
+}
+
 export interface ScAccountMeta {
   email: string;
   name: string;
@@ -86,6 +104,8 @@ export interface ScAccountMeta {
   jobTitle?: string;
   verified?: boolean;
   studentId?: string;
+  quizDone?: boolean;
+  alerts?: ScDeadlineAlerts;
   refCode?: string;
   referredBy?: string;
   refDiscount?: number;
@@ -500,6 +520,35 @@ const ACTIVE_EMAIL_KEY = "sc_v17_active_email";
 const NEWS_KEY = "sc_v17_news";
 const LISTINGS_KEY = "sc_v17_partner_listings";
 const ORDERS_KEY = "sc_v17_orders";
+const OUTBOX_KEY = "sc_v17_outbox";
+
+export function getEmailOutbox(): ScOutboxEmail[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(OUTBOX_KEY);
+    return raw ? (JSON.parse(raw) as ScOutboxEmail[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordOutboxEmail(
+  entry: Omit<ScOutboxEmail, "id" | "date">
+): ScOutboxEmail {
+  const rec: ScOutboxEmail = {
+    ...entry,
+    id: `em_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    date: new Date().toISOString(),
+  };
+  if (typeof window !== "undefined") {
+    try {
+      const prev = getEmailOutbox();
+      localStorage.setItem(OUTBOX_KEY, JSON.stringify([rec, ...prev].slice(0, 300)));
+    } catch {}
+  }
+  emitStoreChange();
+  return rec;
+}
 
 function emitStoreChange() {
   if (typeof window !== "undefined") {
@@ -623,6 +672,13 @@ export function upsertAccount(
     jobTitle: partial.jobTitle ?? prev?.jobTitle,
     verified: partial.verified ?? prev?.verified ?? false,
     studentId: partial.studentId ?? prev?.studentId,
+    quizDone: partial.quizDone !== undefined ? partial.quizDone : (prev?.quizDone ?? false),
+    alerts: partial.alerts ?? prev?.alerts ?? {
+      email: true,
+      whatsapp: Boolean(partial.phone ?? prev?.phone),
+      phone: partial.phone ?? prev?.phone ?? "",
+      days: [30, 7, 1],
+    },
     refCode: prev?.refCode || partial.refCode || makeRefCode(name, codes),
     referredBy: partial.referredBy ?? prev?.referredBy,
     refDiscount: partial.refDiscount ?? prev?.refDiscount ?? 0,
@@ -744,6 +800,15 @@ export function activateStudentPlan(
     ],
   });
 
+  recordOutboxEmail({
+    to: cur.email,
+    name: cur.name,
+    kind: "plan_activated",
+    subject: `ScholarChina — ${label} Activated`,
+    body: `Hello ${cur.name},\n\nYour ${label} ($${amountPaid}) is now active until ${new Date(until).toLocaleDateString()}.\nStudent ID: ${cur.studentId || "Assigned in dashboard"}\n\n— ScholarChina Admissions Team`,
+    deliveryMode: "logged",
+  });
+
   // Sync legacy paid_vip_accounts so scholarship cards unlock immediately
   try {
     const userStr = localStorage.getItem("user");
@@ -856,10 +921,29 @@ export function updateServiceOrder(
   orderId: string,
   updater: (o: ScServiceOrder) => ScServiceOrder
 ) {
-  const next = getAllOrders().map((o) => (o.id === orderId ? updater(o) : o));
+  let deliveredOrder: ScServiceOrder | null = null;
+  const next = getAllOrders().map((o) => {
+    if (o.id !== orderId) return o;
+    const updated = updater(o);
+    if (o.status !== "delivered" && updated.status === "delivered") {
+      deliveredOrder = updated;
+    }
+    return updated;
+  });
   try {
     localStorage.setItem(ORDERS_KEY, JSON.stringify(next));
   } catch {}
+  if (deliveredOrder) {
+    const ord: ScServiceOrder = deliveredOrder;
+    recordOutboxEmail({
+      to: ord.studentEmail,
+      name: ord.studentName,
+      kind: "order_delivered",
+      subject: `ScholarChina — Your service "${ord.serviceTitle}" has been delivered`,
+      body: `Hello ${ord.studentName},\n\n${ord.providerName} has marked your order (${ord.id}: ${ord.serviceTitle}) as delivered. Please review it in your Cart & Service Orders page.\n\n— ScholarChina Team`,
+      deliveryMode: "logged",
+    });
+  }
   emitStoreChange();
 }
 

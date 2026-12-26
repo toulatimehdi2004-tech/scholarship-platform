@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import LiveCommunicationWidget from "@/components/LiveCommunicationWidget";
-import MandatoryChoiceGateModal from "@/components/MandatoryChoiceGateModal";
+import GlobalAutoQuizHost from "@/components/GlobalAutoQuizHost";
 import NotificationToastContainer from "@/components/NotificationToastContainer";
 import PhoneWelcomeToast from "@/components/PhoneWelcomeToast";
 
@@ -92,7 +92,7 @@ export default function PortalGate({ navbar, children, footer }: PortalGateProps
     return (
       <>
         <main className="relative z-10 min-h-screen">{children}</main>
-        <MandatoryChoiceGateModal />
+        <GlobalAutoQuizHost />
         <LiveCommunicationWidget />
         <NotificationToastContainer />
         <PhoneWelcomeToast />

@@ -37,7 +37,12 @@ import {
   Database,
   Download,
   ShieldAlert,
+  Bell,
 } from "lucide-react";
+import {
+  getCurrentAccount,
+  upsertAccount,
+} from "@/lib/scPlatformStore";
 import {
   saveAccountSnapshot,
   getLocalBackupSnapshot,
@@ -123,6 +128,45 @@ export default function ProfilePage() {
   const [fieldOfStudy, setFieldOfStudy] = useState("");
   const [gpa, setGpa] = useState("");
   const [gpaScale, setGpaScale] = useState<"20" | "100" | "4">("20");
+
+  // Scholarship Deadline Alerts State (mirrors ScholarChina-site_17 alertsCard)
+  const [alertEmailOn, setAlertEmailOn] = useState<boolean>(() => {
+    const cur = getCurrentAccount();
+    return cur?.alerts?.email ?? true;
+  });
+  const [alertWaOn, setAlertWaOn] = useState<boolean>(() => {
+    const cur = getCurrentAccount();
+    return cur?.alerts?.whatsapp ?? false;
+  });
+  const [alertDays, setAlertDays] = useState<number[]>(() => {
+    const cur = getCurrentAccount();
+    return cur?.alerts?.days ?? [30, 7, 1];
+  });
+  const [alertsSavedMsg, setAlertsSavedMsg] = useState("");
+
+  const toggleAlertDay = (d: number) => {
+    setAlertDays((prev) =>
+      prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort((a, b) => b - a)
+    );
+  };
+
+  const handleSaveDeadlineAlerts = () => {
+    const cur = getCurrentAccount();
+    const targetEmail = (email.trim() || cur?.email || user?.email || "").toLowerCase();
+    if (targetEmail) {
+      upsertAccount({
+        email: targetEmail,
+        alerts: {
+          email: alertEmailOn,
+          whatsapp: alertWaOn,
+          phone: phone.trim() || cur?.phone || "",
+          days: alertDays.length > 0 ? alertDays : [30, 7, 1],
+        },
+      });
+    }
+    setAlertsSavedMsg("✓ Deadline alert preferences saved (Email & WhatsApp)!");
+    setTimeout(() => setAlertsSavedMsg(""), 3500);
+  };
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -1009,6 +1053,84 @@ export default function ProfilePage() {
                     </span>
                     <ArrowRight className="w-3.5 h-3.5 text-text-muted group-hover:text-purple group-hover:translate-x-0.5 transition-all" />
                   </Link>
+                </div>
+
+                {/* Scholarship Deadline Alerts Card (Email & WhatsApp 30 / 7 / 1 days) */}
+                <div className="glass rounded-3xl p-6 border border-border-glass space-y-4">
+                  <div>
+                    <h4 className="text-sm font-bold text-text-primary flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-amber-400" />
+                      <span>Scholarship Deadline Alerts</span>
+                    </h4>
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Automatic reminders before your saved scholarship &amp; university deadlines close.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5 text-xs">
+                    <label className="flex items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={alertEmailOn}
+                        onChange={(e) => setAlertEmailOn(e.target.checked)}
+                        className="rounded accent-cyan-400 w-4 h-4"
+                      />
+                      <span className="text-text-primary font-medium">
+                        Email alerts ({email || user?.email || "your inbox"})
+                      </span>
+                    </label>
+
+                    <label className="flex items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={alertWaOn}
+                        onChange={(e) => setAlertWaOn(e.target.checked)}
+                        className="rounded accent-emerald-400 w-4 h-4"
+                      />
+                      <span className="text-text-primary font-medium">
+                        WhatsApp reminders ({phone || "+212 6..."})
+                      </span>
+                    </label>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-semibold text-text-secondary mb-2">
+                      Notify me before deadline:
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {[30, 7, 1].map((d) => {
+                        const on = alertDays.includes(d);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => toggleAlertDay(d)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
+                              on
+                                ? "bg-indigo-600/25 border-indigo-400 text-white"
+                                : "bg-white/5 border-white/10 text-text-muted hover:text-white"
+                            }`}
+                          >
+                            {d === 1 ? "24h before" : `${d} days`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {alertsSavedMsg && (
+                    <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold">
+                      {alertsSavedMsg}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleSaveDeadlineAlerts}
+                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Save Alert Preferences
+                  </button>
                 </div>
               </motion.div>
             </div>
