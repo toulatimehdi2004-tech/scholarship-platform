@@ -36,7 +36,7 @@ function CheckoutInner() {
   }, [kind, router]);
 
   if (!acc) {
-    return <div className="min-h-screen bg-[#0a0c12]" />;
+    return <div className="relative z-10 min-h-screen bg-[#0a0c12]" />;
   }
 
   const basePrice =
@@ -76,7 +76,7 @@ function CheckoutInner() {
 
   return (
     <div
-      className="min-h-screen bg-[#0a0c12] text-[#f0f2f7] flex flex-col justify-center px-4 py-12"
+      className="relative z-10 min-h-screen bg-[#0a0c12] text-[#f0f2f7] flex flex-col justify-center px-4 py-12"
       dir={l === "ar" ? "rtl" : "ltr"}
     >
       <div className="max-w-md w-full mx-auto rounded-2xl bg-[#12151f] border border-[#1d2230] p-6 sm:p-8 shadow-2xl space-y-5">

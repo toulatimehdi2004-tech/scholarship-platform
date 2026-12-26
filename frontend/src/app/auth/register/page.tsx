@@ -237,7 +237,7 @@ function RegisterInner() {
 
   return (
     <div
-      className="min-h-screen bg-[#0a0c12] text-[#f0f2f7] flex flex-col justify-between px-4 py-8"
+      className="relative z-10 min-h-screen bg-[#0a0c12] text-[#f0f2f7] flex flex-col justify-between px-4 py-8"
       dir={l === "ar" ? "rtl" : "ltr"}
     >
       {/* Top Minimal Brand Bar */}
@@ -571,7 +571,7 @@ function RegisterInner() {
 
 export default function RegisterPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#0a0c12]" />}>
+    <Suspense fallback={<div className="relative z-10 min-h-screen bg-[#0a0c12]" />}>
       <RegisterInner />
     </Suspense>
   );

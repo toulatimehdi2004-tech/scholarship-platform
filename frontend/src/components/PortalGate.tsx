@@ -65,10 +65,10 @@ export default function PortalGate({ navbar, children, footer }: PortalGateProps
   const pathname = usePathname();
 
   // 1. Root Landing Page `/` renders its own full SaaS header, footer & WhatsApp FAB
-  if (pathname === "/") {
+  if (pathname === "/" || pathname === "") {
     return (
       <>
-        <main>{children}</main>
+        <main className="relative z-10 min-h-screen">{children}</main>
         <NotificationToastContainer />
         <PhoneWelcomeToast />
       </>
@@ -79,7 +79,7 @@ export default function PortalGate({ navbar, children, footer }: PortalGateProps
   if (STANDALONE_PREFIXES.some((p) => pathname.startsWith(p))) {
     return (
       <>
-        <main>{children}</main>
+        <main className="relative z-10 min-h-screen">{children}</main>
         <LiveCommunicationWidget />
         <NotificationToastContainer />
         <PhoneWelcomeToast />

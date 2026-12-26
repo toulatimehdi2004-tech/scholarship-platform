@@ -15,7 +15,7 @@ function LegalContent() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0a0c12] text-[#f0f2f7] py-12 px-4 sm:px-6">
+    <div className="relative z-10 min-h-screen bg-[#0a0c12] text-[#f0f2f7] py-12 px-4 sm:px-6">
       <div className="max-w-4xl mx-auto space-y-6">
         <Link
           href="/"
